@@ -1,5 +1,6 @@
 // Regeln, Punkteblock und Spielmenü als echte Dialoge.
-import { ABTEILUNGEN } from "../regeln/karten.js";
+import { ABTEILUNGEN, name as kartenname } from "../regeln/karten.js";
+import { kartenbild } from "../szene/karten.js";
 import * as klang from "../klang.js";
 import { el, zeichen } from "./dom.js";
 
@@ -37,12 +38,19 @@ export function punkteblock(S) {
     el("thead", {}, el("tr", {}, el("th", {}, "Runde"), S.spieler.map((s) => el("th", { scope: "col" }, s.name)))),
     el("tbody", {}, S.verlauf.map((r, i) => el("tr", {}, el("th", { scope: "row" }, String(i + 1)), r.map((x) => el("td", { class: x.plus > 0 ? "gut" : "" }, el("b", {}, String(x.punkte)), el("small", {}, `${x.stiche} von ${x.prognose}`)))))))) : el("p", {}, "Nach der ersten Runde stehen hier die Punkte."));
 }
+/** Der zuletzt abgeräumte Stich in der Reihenfolge, in der gespielt wurde */
+export function letzterStich(S) {
+  zeige("Letzter Stich", S.letzter ? el("ol", { class: "stichbild", "data-n": S.letzter.karten.length }, S.letzter.karten.map(({ wer, karte }) => {
+    const bild = el("div", { class: "kartenbild", role: "img", "aria-label": kartenname(karte) }); Object.assign(bild.style, kartenbild(karte));
+    return el("li", { class: wer === S.letzter.wer ? "sieger" : "" }, bild, el("b", {}, S.spieler[wer].name), el("small", {}, wer === S.letzter.wer ? "macht den Stich" : ""));
+  })) : el("p", {}, "In dieser Runde ist noch kein Stich gespielt."));
+}
 export function menue({ S, tempo, beiTempo, beiTon, beenden }) {
   const zu = zeige("Pause", [
     zeile("Tempo", wahl("Tempo", [["ruhig", "ruhig"], ["normal", "normal"], ["flott", "flott"]], tempo, beiTempo)),
     zeile("Ton", wahl("Ton", [[false, "an"], [true, "aus"]], klang.istStumm(), beiTon)),
     el("p", { class: "tipp" }, "Tippst du auf den Tisch, während andere spielen, geht es sofort weiter bis zu deinem Zug."),
-    el("div", { class: "stapel" }, el("button", { type: "button", onclick: () => { zu(); punkteblock(S()); } }, "Punkte ansehen"), el("button", { type: "button", onclick: () => { zu(); regeln(); } }, "Spielregeln"),
+    el("div", { class: "stapel" }, el("button", { type: "button", onclick: () => { zu(); punkteblock(S()); } }, "Punkte ansehen"), el("button", { type: "button", onclick: () => { zu(); letzterStich(S()); } }, "Letzter Stich"), el("button", { type: "button", onclick: () => { zu(); regeln(); } }, "Spielregeln"),
       el("button", { type: "button", onclick: () => { zu(); beenden(); } }, "Zum Startbild")),
   ]);
 }

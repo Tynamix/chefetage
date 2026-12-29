@@ -7,6 +7,7 @@ import { Quaternion, V } from "../szene/buehne.js";
 import { ABTEILUNGSTON, TON } from "../szene/stoffe.js";
 import { Vector3 } from "../fremd/three.js";
 import * as klang from "../klang.js";
+import { letzterStich } from "./dialoge.js";
 import { $, el, zeichen } from "./dom.js";
 
 const SITZE = {
@@ -111,7 +112,7 @@ export class Ansicht {
     const { S, partie } = this, b = this.b;
     this.ordneHand();
     const eigen = new Set(this.hand.map((h) => h.id)), sichtbar = new Set(eigen);
-    for (const id of eigen) { const k = this.karten[id]; if (!k.g.visible) { k.zeige(); if (sofort) k.setze({ p: V(0, -3, 12), q: flach(0), s: 1, w: 0 }); } k.halt(); k.ziel = null; }
+    for (const id of eigen) { const k = this.karten[id]; if (!k.g.visible) { k.zeige(); if (sofort || partie.verdeckt) k.setze({ p: V(0, -3, 12), q: flach(0, partie.verdeckt), s: 1, w: 0 }); } k.halt(); k.ziel = null; }
     const setze = (id, ziel, o) => { const k = this.karten[id]; sichtbar.add(id); const da = k.g.visible; k.zeige(); if (k.ziel !== ziel.nr || !da) { k.ziel = ziel.nr; k.bewege(ziel, { sofort: sofort || !da, dauer: 0.35, bogen: 0.4, ...o }); } };
     S.spieler.forEach((s, i) => {
       if (i === partie.blick) return;
@@ -308,10 +309,11 @@ export class Ansicht {
   }
 
   baueEingabe() {
-    const f = this.b.leinwand, an = () => this.partie && !this.inBilanz && !this.partie.verdeckt;
+    const f = this.b.leinwand, amTisch = () => this.partie && !this.inBilanz, an = () => amTisch() && !this.partie.verdeckt;
     const unter = (x, y) => { const k = this.b.finde(x, y, this.hand.map((h) => this.karten[h.id])); return k ? k.id : null; };
     f.addEventListener("pointerdown", (e) => {
-      if (!an() || e.button) return;
+      if (!amTisch() || e.button) return;
+      if (this.partie.verdeckt) { this.spule(); return; }
       const id = unter(e.clientX, e.clientY);
       if (id === null) { if (!this.offen) this.spule(); else if (this.S.phase === "spielen") this.gewaehlt = null; return; }
       this.zug = { id, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, war: this.gewaehlt === id, aktiv: false, zeiger: e.pointerId };
@@ -355,11 +357,16 @@ export class Ansicht {
     const e = $("meldung"); e.textContent = t; e.className = fehler ? "fehler" : ""; clearTimeout(this.meldeuhr);
     this.meldeuhr = setTimeout(() => e.classList.add("weg"), fehler ? 1900 : 1250);
   }
-  sichtschutz(name) {
+  /** Zettel über der verdeckten Hand. Der Tisch bleibt frei: Was dort liegt, dürfen alle sehen. */
+  uebergib(i, verpasst) {
+    const S = this.S, { name } = S.spieler[i], l = verpasst ? S.letzter : null;
+    this.eile = false; this.b.tempo = 1 / this.faktor; this.hinweis(""); this.zeigeMuenzen();
     return new Promise((f) => {
-      this.hinweis(""); $("meldung").classList.add("weg");
-      $("schutz").replaceChildren(el("p", {}, "Gib das Handy weiter an"), el("h2", {}, name), el("button", { type: "button", class: "haupt", onclick: () => { $("schutz").hidden = true; f(); } }, `Ich bin ${name}`));
-      $("schutz").hidden = false; this.zeigeMuenzen();
+      const auf = el("button", { type: "button", class: "haupt", disabled: true, onclick: () => { $("schutz").hidden = true; f(); } }, "Karten aufdecken");
+      $("schutz").replaceChildren(el("p", {}, "Handy an ", el("b", {}, name)), auf,
+        l && el("button", { type: "button", class: "rueckblick", onclick: () => letzterStich(S) }, el("span", {}, "Letzter Stich: ", el("b", {}, S.spieler[l.wer].name)), el("u", {}, "ansehen")) || "");
+      $("schutz").hidden = false;
+      setTimeout(() => { auf.disabled = false; }, 450); // wer gerade noch tippt, deckt sonst fremde Karten auf
     });
   }
 
