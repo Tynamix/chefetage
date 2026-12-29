@@ -143,3 +143,11 @@ export function denkeTrumpf(v) {
 }
 
 export const denke = (v, zufall = Math.random) => (v.phase === "trumpf" ? denkeTrumpf(v) : v.phase === "prognose" ? denkePrognose(v, zufall) : denkeKarte(v, zufall));
+
+/** Zug nach Faustregeln, fast ohne Rechenzeit: springt auf dem Server ein, wenn kein Handy rechnen kann */
+export function schnell(v) {
+  if (v.phase === "trumpf") return denkeTrumpf(v);
+  if (v.phase === "spielen") return faustzug(v.hand, v.stich.map((x) => x.karte), v.trumpf, v.prognosen[v.ich] - v.stiche[v.ich], v.n);
+  const z = Math.min(v.runde, Math.round(schaetze(v.hand, v.trumpf, v.n)));
+  return z !== v.verboten ? z : z > 0 ? z - 1 : 1;
+}

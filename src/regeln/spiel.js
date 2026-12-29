@@ -76,6 +76,11 @@ export function spieleKarte(S, k) {
   const s = S.spieler[S.dran];
   if (!s.hand.includes(k)) return { ok: false, fehler: "Diese Karte ist nicht auf der Hand." };
   if (!darf(S).includes(k)) return { ok: false, fehler: "Du musst bedienen." };
+  return lege(S, k);
+}
+/** Ohne Prüfung: Im Internetspiel hat der Server schon geprüft, und fremde Hände sind hier nur Platzhalter. */
+export function lege(S, k) {
+  const s = S.spieler[S.dran];
   const offen = S.stich.map((x) => x.karte), f = offen.find((x) => !istChef(x));
   if (f !== undefined && !istKaffee(f) && farbe(k) !== null && farbe(k) !== farbe(f)) S.blank[S.dran][farbe(f)] = true;
   s.hand = s.hand.filter((x) => x !== k);

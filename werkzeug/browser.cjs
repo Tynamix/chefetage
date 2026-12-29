@@ -8,11 +8,14 @@ exports.mitBrowser = async (tu, blatt) => {
   const dienst = http.createServer((q, s) => { let f = path.join(wurzel, new URL(q.url, "http://x").pathname); if (f.endsWith("/")) f += "index.html"; fs.readFile(f, (e, b) => { s.writeHead(e ? 404 : 200, { "content-type": arten[path.extname(f)] || "application/octet-stream" }); s.end(b || ""); }); });
   await new Promise((f) => dienst.listen(0, "127.0.0.1", f));
   const b = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }), fehler = [];
-  const seite = async ({ geraet = "Pixel 7", speicher, ...o } = {}) => {
-    const k = await b.newContext({ ...(geraet ? devices[geraet] : {}), deviceScaleFactor: 1, ...o }), p = await k.newPage();
+  const herkunft = `http://127.0.0.1:${dienst.address().port}`;
+  /** `server`: Adresse fürs Internetspiel, `anker`: Teil hinter #, `kontext`: gleiches Handy wie eine andere Seite */
+  const seite = async ({ geraet = "Pixel 7", speicher, server, anker = "", kontext, ...o } = {}) => {
+    const k = kontext || await b.newContext({ ...(geraet ? devices[geraet] : {}), deviceScaleFactor: 1, ...o }), p = await k.newPage();
     const f = (t) => { fehler.push(t); console.log("FEHLER", t); };
     p.on("pageerror", (e) => f(e.stack)); p.on("response", (r) => r.status() > 399 && !r.url().includes("favicon") && f(r.status() + " " + r.url()));
     p.on("console", (m) => ["error", "warning"].includes(m.type()) && !/favicon|GPU stall|404/.test(m.text()) && f(m.text().slice(0, 300)));
+    if (server) await p.addInitScript((s) => { window.CHEFETAGE_SERVER = s; }, server);
     await p.addInitScript((sp) => {
       if (sp && !sessionStorage.da) { for (const k in sp) localStorage.setItem(k, JSON.stringify(sp[k])); sessionStorage.da = 1; }
       const uhren = new Map(), echt = window.setTimeout.bind(window); let jetzt = 0, nr = 1e6;
@@ -21,7 +24,7 @@ exports.mitBrowser = async (tu, blatt) => {
       window.vor = async (s, bis, malen = true) => {
         const { b } = window.Chefetage; let t = 0;
         for (; t < s; t += 1 / 30) {
-          const o = window.Chefetage.partie?.denker.offen; while (o?.size) await takt();
+          const o = window.Chefetage.netz?.denker.offen; while (o?.size) await takt();
           jetzt += 1 / 30; for (const [n, u] of [...uhren]) if (u.t <= jetzt) { uhren.delete(n); u.f(); }
           b.schritt(1 / 30); for (let i = 0; i < 8; i++) await null;
           if (bis && bis()) break;
@@ -32,7 +35,7 @@ exports.mitBrowser = async (tu, blatt) => {
       /** Bis zur nächsten Frage an einen Menschen oder zur Bilanz */
       window.bereit = () => { const a = window.Chefetage.ansicht; return !!a.offen || !document.getElementById("bilanz").hidden || !document.getElementById("schutz").hidden; };
     }, speicher);
-    await p.goto(`http://127.0.0.1:${dienst.address().port}/`);
+    await p.goto(`${herkunft}/${anker}`);
     await p.waitForFunction(() => window.Chefetage, null, { timeout: 40000 });
     await p.evaluate(() => window.Chefetage.b.renderer.setAnimationLoop(null));
     p.vor = (s) => p.evaluate((s) => window.vor(s), s);
@@ -42,7 +45,7 @@ exports.mitBrowser = async (tu, blatt) => {
     return p;
   };
   try {
-    await tu(seite);
+    await tu(seite, herkunft);
     if (blatt) {
       const p = await b.newPage({ viewport: { width: 1660, height: 400 } });
       await p.setContent(`<body style="margin:0;background:#555;display:flex;flex-wrap:wrap;gap:4px">${bilder.map((x) => `<img src="data:image/png;base64,${x.toString("base64")}">`).join("")}`);

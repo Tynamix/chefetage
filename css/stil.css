@@ -35,6 +35,18 @@ body:not([data-schirm="start"]) #start { transform: translateY(105%); visibility
 #start .besetzung li.dazu button { padding: 0; min-height: 3.5rem; background: none; border: 2px dashed #a58f68; color: var(--tinte); font-size: .95rem; line-height: 1.1; }
 .dazu b { display: block; font-size: 1.2rem; }
 #start .haupt:disabled { background: var(--sand); box-shadow: none; color: #6b5a40; cursor: default; }
+/* Internetspiel */
+#start > .wahl { justify-self: stretch; } #start > .wahl button { flex: 1; padding: 0 .4rem; }
+.feld { display: flex; gap: .5rem; } .feld input { flex: 1; min-width: 0; height: 3.3rem; padding: 0 1rem; background: #fffaf0; border: 2px solid #a58f68; border-radius: 1rem; font-weight: 600; font-size: 1.15rem; user-select: text; -webkit-user-select: text; }
+.feld input::placeholder { color: #7a684b; opacity: 1; font-weight: 500; } .mitcode input:not(:placeholder-shown) { text-transform: uppercase; letter-spacing: .2em; }
+#start button:disabled { cursor: default; } #start .mitcode button:disabled { color: #7a684b; }
+.netzfehler { padding: .5rem .9rem; border-radius: 1rem; background: var(--tomate); color: var(--creme); font-weight: 600; } .verbinde { padding: 1.2rem 0; text-align: center; font-weight: 600; }
+.einladen { display: grid; grid-template-columns: 6.8rem 1fr; gap: .9rem; align-items: center; } .einladen > div:last-child { display: grid; justify-items: stretch; line-height: 1.2; } .einladen .haupt { margin-top: .5rem; font-size: 1.1rem !important; min-height: 2.75rem !important; white-space: nowrap; } #start:has(.einladen) { max-height: 84vh; }
+.qr { background: #fff; border-radius: .9rem; overflow: hidden; } .qr svg { display: block; width: 100%; fill: var(--tinte); }
+.code { font: 400 2rem/1.1 Shrikhand, serif; letter-spacing: .06em; user-select: text; -webkit-user-select: text; }
+.besetzung .dazu.nureiner { grid-template-columns: 1fr; } .besetzung .fort { opacity: .6; } .platz.fort { outline: 2px dashed currentColor; outline-offset: -2px; opacity: .8; }
+#getrennt { display: none; position: fixed; z-index: 2; inset: var(--oben) .6rem auto; margin: auto; width: fit-content; max-width: 92vw; padding: .6rem 1.1rem; border-radius: 1rem; background: var(--tomate); color: var(--creme); font-weight: 600; text-align: center; } .getrennt #getrennt { display: block; }
+#bilanz .haupt:disabled { background: var(--sand); box-shadow: none; color: #6b5a40; cursor: default; }
 .zeile { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
 .wahl { display: flex; background: var(--sand); border-radius: 1rem; padding: .22rem; }
 .wahl button { min-width: 3rem; min-height: 2.6rem; padding: 0 .85rem; background: none; border-radius: .8rem; font-weight: 600; }
@@ -91,8 +103,13 @@ table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nu
 th, td { padding: .32rem .3rem; text-align: right; font-weight: 500; } th:first-child { text-align: left; font-weight: 700; } thead th { font-size: .88rem; }
 tbody th { max-width: 7.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } tbody tr { border-top: 1.5px solid var(--sand); } .plus { color: #a82a14; font-weight: 700; } .gut .plus { color: #3f6212; }
 .marke { position: absolute; left: 0; top: 0; display: grid; justify-items: center; padding: .1rem .5rem; background: var(--tinte); color: var(--creme); border-radius: .7rem; font-size: .85rem; line-height: 1.15; max-width: 4.6rem; overflow: hidden; text-overflow: ellipsis; } .marke b { font: 400 1.1rem/1.2 Shrikhand, serif; color: #f3c14d; }
-#schutz { position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; gap: 1rem; padding: 2rem; text-align: center; background: var(--petrol); color: var(--creme); }
-#schutz h2 { font-size: clamp(2.6rem, 13vw, 4.5rem); overflow-wrap: anywhere; } #schutz p { font-size: 1.2rem; } #schutz .haupt { margin-top: 1rem; padding: 1rem 1.6rem; }
+#schutz { position: fixed; inset: auto 0 0; margin: auto; max-width: 30rem; min-height: calc(var(--hand, 10rem) * .8); display: grid; align-content: center; gap: .55rem; padding: .8rem 1rem calc(.9rem + var(--unten)); text-align: center; background: var(--petrol); color: var(--creme); border-radius: 1.6rem 1.6rem 0 0; }
+#schutz p { font-size: 1.2rem; line-height: 1.2; } #schutz p b { font: 400 1.6rem/1.2 Shrikhand, serif; overflow-wrap: anywhere; }
+#schutz .haupt { transition: opacity .15s; } #schutz .haupt:disabled { opacity: .45; }
+#schutz .rueckblick.rueckblick.rueckblick { display: flex; justify-content: center; gap: .6rem; min-height: 2.75rem; padding: 0; background: none; font-weight: 500; font-size: 1rem; align-items: center; }
+.stichbild { list-style: none; padding: .3rem 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem .6rem; } .stichbild[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 8.5rem)); justify-content: center; }
+.stichbild li { display: grid; justify-items: center; line-height: 1.2; text-align: center; } .stichbild li > * { max-width: 100%; } .stichbild b { overflow: hidden; text-overflow: ellipsis; } .stichbild small { min-height: 1.2em; font-size: .85rem; }
+.kartenbild { width: min(100%, 34vh); aspect-ratio: 2/3; margin-bottom: .3rem; border-radius: 6%; } .sieger .kartenbild { box-shadow: 0 0 0 .25rem var(--senf); }
 
 dialog { margin: auto; width: min(32rem, calc(100vw - 1.2rem)); max-height: calc(100dvh - 2rem); padding: 0; border: 0; border-radius: 1.6rem; background: var(--creme); color: var(--tinte); overflow: auto; overscroll-behavior: contain; }
 dialog::backdrop { background: #1c0f0ab0; }
@@ -109,6 +126,8 @@ dialog header { position: sticky; top: 0; display: flex; justify-content: space-
   #titel { right: min(27rem, 54vw); } h1 { font-size: clamp(3rem, min(9vw, 20vh), 7.5rem); }
   #leiste { justify-content: flex-start; flex-wrap: wrap; width: 21rem; left: max(.6rem, env(safe-area-inset-left)); right: max(.6rem, env(safe-area-inset-right)); } #runde { margin-right: 40%; }
   body[data-schirm="spiel"] #frage { inset-inline: 19rem .6rem; }
+  #schutz { width: fit-content; max-width: 96vw; grid-auto-flow: column; justify-content: center; align-items: center; column-gap: 1.4rem; padding-inline: 1.6rem; }
+  body:has(#schutz:not([hidden])) .platz.ich { top: auto !important; bottom: calc(max(var(--hand, 10rem) * .8, 5.6rem) + .5rem); }
   #hinweis, #meldung { top: calc(var(--oben) + 6.8rem); margin: 0; left: max(.6rem, env(safe-area-inset-left)); right: auto; max-width: 15rem; }
 }
 @media (max-width: 460px) { #leiste { gap: .4rem; } #leiste > * { font-size: 1rem; padding: 0 .7rem; } }

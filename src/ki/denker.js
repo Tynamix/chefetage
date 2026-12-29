@@ -11,8 +11,9 @@ export class Denker {
       this.arbeiter.onerror = () => { this.arbeiter = null; for (const o of this.offen.values()) o.fertig(denke(o.v)); this.offen.clear(); };
     } catch { this.arbeiter = null; }
   }
-  frage(S) {
-    const v = sicht(S);
+  frage(S) { return this.rechne(sicht(S)); }
+  /** @param v Sicht eines Computers, wie `sicht` sie liefert */
+  rechne(v) {
     if (!this.arbeiter) return Promise.resolve(denke(v));
     return new Promise((fertig) => {
       const nr = ++this.nr;
