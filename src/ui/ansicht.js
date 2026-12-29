@@ -2,7 +2,7 @@
 import { darf, rangliste, verboten } from "../regeln/spiel.js";
 import { ABTEILUNGEN, farbe, istChef, istKaffee, name as kartenname } from "../regeln/karten.js";
 import { gefordert, gewinner } from "../regeln/stich.js";
-import { flach } from "../szene/karten.js";
+import { flach, kartenbild } from "../szene/karten.js";
 import { Quaternion, V } from "../szene/buehne.js";
 import { ABTEILUNGSTON, TON } from "../szene/stoffe.js";
 import { Vector3 } from "../fremd/three.js";
@@ -28,6 +28,15 @@ const ICH = [0, 3.45];
 /** Querformat und Computer: mehr Platz neben der Hand, dafür weniger darüber */
 const quer = () => innerWidth > innerHeight * 1.1;
 export const TEMPO = { ruhig: 1.6, normal: 1, flott: 0.5 };
+/** So breit ist der Rahmen um die Trumpfkarte, in Bildpunkten */
+const RAND = innerWidth < 340 ? 4 : 6;
+/** Umriss der Kopfleiste, um d nach innen versetzt. Mit Karte (bis kr, ku) reicht sie links weiter nach unten. */
+const leistenform = (d, w, h, kr, ku) => {
+  const r = 14 - d, a = (dx, dy, innen) => `a${innen ? 10 + d : r} ${innen ? 10 + d : r} 0 0 ${innen ? 0 : 1} ${dx} ${dy}`;
+  const kopf = `M${d + r} ${d}H${w - d - r}${a(r, r)}V${h - d - r}${a(-r, r)}`;
+  if (!kr || ku - h < 24) return `${kopf}H${d + r}${a(-r, -r)}V${d + r}${a(r, -r)}Z`;
+  return `${kopf}H${kr + 10}${a(-10 - d, 10 + d, true)}V${ku - d - r}${a(-r, r)}H${d + r}${a(-r, -r)}V${d + r}${a(r, -r)}Z`;
+};
 const Z = new Vector3(0, 0, 1), Y = new Vector3(0, 1, 0);
 const rolle = (w) => new Quaternion().setFromAxisAngle(Z, w);
 const ZUR_KAMERA_VERDECKT = new Quaternion().setFromAxisAngle(Y, Math.PI);
@@ -43,18 +52,18 @@ export class Ansicht {
   /** Ab Runde 11 braucht die Hand am Handy zwei Reihen. Dann rückt auf dem Tisch alles etwas nach hinten. */
   get eng() { return this.S.runde > 10 && innerWidth < 700 && !quer() ? 0.35 : 0; }
   get tisch() { return quer() ? "tischquer" : "tisch"; }
-  /** Die Trumpfkarte liegt oben links in der Ecke, damit nie etwas darauf liegt. Im Querformat links auf dem Tisch. */
+  /** Die Trumpfkarte fliegt oben links in den Rahmen der Kopfleiste. Dort liegt sie dann als gerades Bild. */
   get trumpflage() {
-    const nr = `t${innerWidth}x${innerHeight}`; if (this.lage?.nr === nr) return this.lage;
-    if (quer()) return this.lage = { nr, x: -7.2, z: 1.75, s: 1.5 };
-    const breit = Math.min(innerWidth * 0.2, innerHeight * 0.108, 130), oben = $("leiste").getBoundingClientRect().top || 10;
+    const e = $("leiste").getBoundingClientRect(), l = (e.left || 8) + RAND, o = (e.top || 10) + RAND, nr = `t${innerWidth}x${innerHeight}x${l}x${o}`;
+    if (this.lage?.nr === nr) return this.lage;
+    const breit = Math.round(quer() ? Math.min(innerWidth * 0.09, innerHeight * 0.18, 100) : Math.min(innerWidth * 0.185, innerHeight * 0.1, 120)), hoch = breit * 1.5;
     return this.lage = this.inTischsicht((b) => {
-      const p = b.zuTisch(10 + breit / 2, oben + breit * 0.75), s = breit / (b.zuPixel(V(p.x + 0.5, 0, p.z))[0] - b.zuPixel(V(p.x - 0.5, 0, p.z))[0]);
-      return { nr, x: p.x, z: p.z, s, breit, oben };
+      const p = b.zuTisch(l + breit / 2, o + hoch / 2), s = breit / (b.zuPixel(V(p.x + 0.5, 0, p.z))[0] - b.zuPixel(V(p.x - 0.5, 0, p.z))[0]);
+      return { nr, x: p.x, z: p.z, s, breit, hoch };
     });
   }
   get trumpfort() { const { x, z } = this.trumpflage; return [x, z]; }
-  get trumpfziel() { const { nr, x, z, s } = this.trumpflage; return { nr, p: V(x, 0.03, z), q: flach(quer() ? 0.05 : 0.02), s }; }
+  get trumpfziel() { const { nr, x, z, s } = this.trumpflage; return { nr, p: V(x, 0.03, z), q: flach(0), s }; }
   get stapelort() { return this.trumpfort; } // von hier werden die Karten gegeben
   get faktor() { return TEMPO[this.tempo]; }
 
@@ -149,15 +158,18 @@ export class Ansicht {
   zeigeStimmung() { const S = this.S; this.b.farbig = S.trumpf !== null; this.b.stimmung(S.phase === "trumpf" ? "gold" : S.trumpf); }
 
   zeigeLeiste() {
-    const S = this.S;
-    $("runde").replaceChildren(el("small", {}, "Runde"), el("b", {}, `${S.runde} von ${S.runden}`));
-    const art = S.phase === "trumpf" ? "kaffee" : S.trumpf === null ? "keiner" : S.trumpf;
-    // Das Schild hängt an der Karte: im Hochformat rechts daneben, im Querformat auf ihrem unteren Rand
-    const t = $("trumpf"), karte = S.trumpfKarte !== null, { x, z, s, breit, oben } = this.trumpflage;
-    t.hidden = false; t.dataset.art = art; t.className = karte ? "ankarte" : "";
-    t.replaceChildren(karte ? "" : zeichen(art), el("span", {}, el("small", {}, "Trumpf"), el("b", {}, art === "kaffee" ? "wird gewählt" : art === "keiner" ? "keiner" : ABTEILUNGEN[art])));
-    if (quer()) { const [px, py] = this.tischpunkt(x, z + s * 0.75); t.style.left = `max(4.5rem, ${px}px)`; t.style.top = `${py}px`; }
-    else { t.style.left = `${karte ? 10 + breit : 10}px`; t.style.top = `${oben}px`; document.body.style.setProperty("--trumpfbreit", `${breit}px`); }
+    const S = this.S, e = $("leiste"), { breit, hoch } = this.trumpflage, kr = breit + 2 * RAND, ku = hoch + 2 * RAND, stil = document.body.style;
+    const art = this.deckt ? "" : S.phase === "trumpf" ? "kaffee" : S.trumpf === null ? "keiner" : S.trumpf, mitKarte = this.deckt ? this.deckt === "karte" : S.trumpfKarte !== null;
+    const text = art === "" ? "…" : art === "kaffee" ? "wird gewählt" : art === "keiner" ? "keiner" : ABTEILUNGEN[art];
+    stil.setProperty("--rahmenb", `${kr}px`); stil.setProperty("--rahmenh", `${ku}px`);
+    e.dataset.art = art; e.classList.toggle("mitkarte", mitKarte);
+    const bild = $("trumpfbild"); bild.hidden = !mitKarte || !!this.deckt;
+    if (!bild.hidden) { bild.ariaLabel = `Trumpfkarte: ${kartenname(S.trumpfKarte)}`; Object.assign(bild.style, kartenbild(S.trumpfKarte), { left: `${RAND}px`, top: `${RAND}px`, width: `${breit}px`, height: `${hoch}px` }); }
+    $("trumpf").replaceChildren(mitKarte || art === "" ? "" : zeichen(art), el("span", {}, el("small", {}, "Trumpf"), el("b", {}, text)));
+    $("runde").replaceChildren(el("span", {}, el("small", {}, "Runde"), el("b", {}, `${S.runde} von ${S.runden}`)));
+    const w = e.offsetWidth, h = e.offsetHeight; stil.setProperty("--leisteh", `${h}px`);
+    const form = (d) => leistenform(d, w, h, mitKarte && !quer() && kr, ku), [flaeche, rand] = e.querySelectorAll(":scope > svg > path"), i = RAND + 1;
+    flaeche.setAttribute("d", form(0) + (mitKarte ? `M${i} ${i}H${kr - i}V${ku - i}H${i}Z` : "")); rand.setAttribute("d", form(1)); // Loch für die Karte im Flug
   }
   zeigePlaetze() {
     const { S, partie } = this, knapp = this.eng || innerHeight < 620;
@@ -206,8 +218,8 @@ export class Ansicht {
     this.karten.forEach((k) => { k.verstecke(); k.ziel = null; });
     const stapel = { p: V(this.stapelort[0], 0.4, this.stapelort[1]), q: flach(0, true), s: 0.95, w: 0 };
     S.spieler.forEach((s) => s.hand.forEach((id) => { this.karten[id].setze(stapel); this.karten[id].zeige(); }));
+    this.deckt = trumpf === null ? "leer" : "karte"; // der Trumpf ist noch geheim, der Rahmen steht schon
     this.zeige();
-    $("trumpf").hidden = true; // kommt erst mit der Karte
     S.spieler.forEach((s, i) => { if (i !== partie.blick) s.hand.slice(0, 6).forEach((id, j) => { const w = this.karten[id].weg; if (w) { w.t = -(i * 0.04 + j * 0.05); w.bogen = 1.1; } }); });
     const schritt = Math.min(0.05, 0.5 / this.hand.length); this.hand.forEach((h, j) => { h.ab = b.zeit + (0.12 + j * schritt) * this.faktor; });
     S.trumpfKarte = trumpf;
@@ -221,7 +233,7 @@ export class Ansicht {
   }
   trumpfAuftritt(karte) {
     const { S, b } = this;
-    this.zeigeStimmung(); this.zeigeLeiste();
+    this.deckt = null; this.zeigeStimmung(); this.zeigeLeiste();
     const p = V(this.trumpfort[0], 0.3, this.trumpfort[1]);
     if (S.phase === "trumpf") { klang.spiele("kaffee"); b.raum.bruehe(); b.spruehe(p, ["#ffd257", "#fff2c4"], 20, 4); this.melde("Kaffeemaschine! Der Geber wählt den Trumpf."); }
     else if (S.trumpf !== null) { klang.spiele("trumpf"); b.spruehe(p, [ABTEILUNGSTON[S.trumpf], TON.creme], 16, 3.6); this.melde(`Trumpf ist ${ABTEILUNGEN[S.trumpf]}.`); }
@@ -396,7 +408,7 @@ export class Ansicht {
   /** @param beiWeiter im Internetspiel: Der Zettel bleibt nach dem Tipp liegen, bis alle so weit sind */
   bilanz(ende, { beiWeiter } = {}) {
     const { S, b } = this, runde = S.verlauf.at(-1), liste = rangliste(S), hoch = Math.max(...liste.map((x) => x.punkte)), tief = Math.min(0, ...liste.map((x) => x.punkte));
-    this.inBilanz = true; $("trumpf").hidden = true; this.hand = []; this.karten.forEach((k) => { k.verstecke(); k.ziel = null; }); b.stapel(...this.stapelort, 0);
+    this.inBilanz = true; this.hand = []; this.karten.forEach((k) => { k.verstecke(); k.ziel = null; }); b.stapel(...this.stapelort, 0);
     b.raeumeMuenzen(); $("plaetze").replaceChildren(); this.hinweis(""); $("meldung").classList.add("weg");
     b.tempo = 1; b.fahre(quer() ? "bilanzquer" : "bilanz", 0.7); klang.spiele(ende ? "sieg" : "bilanz");
     const orte = b.zeigeBalken(S.spieler.map((s) => ({ anteil: hoch === tief ? 0 : (s.punkte - tief) / (hoch - tief), spitze: s.punkte === hoch, minus: s.punkte < 0 })));
@@ -427,7 +439,7 @@ export class Ansicht {
   brichAb() {
     this.offen = null; this.wecker?.(); this.partie = null; this.hand = []; this.zug = null; this.gewaehlt = null;
     this.karten.forEach((k) => { k.verstecke(); k.ziel = null; k.hellZiel = 1; }); this.b.raeumeMuenzen(); this.b.stapel(...this.stapelort, 0); this.raeumeBilanz();
-    for (const id of ["frage", "schutz", "bilanz", "trumpf"]) $(id).hidden = true;
+    this.deckt = null; for (const id of ["frage", "schutz", "bilanz"]) $(id).hidden = true;
     $("plaetze").replaceChildren(); this.hinweis(""); $("meldung").classList.add("weg"); this.b.farbig = false; this.b.stimmung(null); this.b.tempo = 1;
   }
   passeAn() { if (this.inBilanz) this.passeBilanzAn(); else if (this.partie) { if (this.b.ansicht !== this.tisch) this.b.fahre(this.tisch, 0); this.zeige(); } }

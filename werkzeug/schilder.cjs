@@ -11,7 +11,7 @@ mitBrowser(async (seite) => {
       const { b, ansicht: a, karten, partie } = Chefetage, aus = new Set();
       const kasten = (id) => { const g = karten[id].g, e = g.position.clone(), q = [[-.5,.75],[.5,.75],[-.5,-.75],[.5,-.75]].map(([x, y]) => b.zuPixel(e.clone().set(x, y, 0).multiplyScalar(g.scale.x).applyQuaternion(g.quaternion).add(g.position))); const X = q.map((c) => c[0]), Y = q.map((c) => c[1]); return { l: Math.min(...X), r: Math.max(...X), o: Math.min(...Y), u: Math.max(...Y) }; };
       const ueber = (k, r, t = 2) => Math.min(k.r, r.right) - Math.max(k.l, r.left) > t && Math.min(k.u, r.bottom) - Math.max(k.o, r.top) > t;
-      const schilder = [...document.querySelectorAll(".platz, #trumpf:not([hidden])")].map((e) => [e.textContent, e.getBoundingClientRect()]);
+      const schilder = [...document.querySelectorAll(".platz, #trumpfbild:not([hidden]), #trumpf, #runde, #menue")].map((e) => [e.textContent || e.id, e.getBoundingClientRect()]);
       for (const h of a.hand) {
         a.gewaehlt = h.id; await window.vor(0.5, null, false); const k = kasten(h.id);
         for (const [t, s] of schilder) if (ueber(k, s)) aus.add(`Hand/${t}`);
@@ -19,7 +19,7 @@ mitBrowser(async (seite) => {
       a.gewaehlt = null;
       // eigene Karte im Stich
       const S = partie.S, z = a.stichziel(partie.blick), k0 = karten[a.hand[0].id], id = a.hand[0].id; a.hand = []; k0.setze({ ...z, w: 0 }); b.szene.updateMatrixWorld();
-      for (const [t, s] of schilder) { if (ueber(kasten(id), s, 4)) aus.add(`eigene Stichkarte/${t}`); for (const x of S.stich) if (ueber(kasten(x.karte), s, 4)) aus.add(`Stichkarte/${t}`); if (S.trumpfKarte !== null && !t.startsWith("Trumpf") && ueber(kasten(S.trumpfKarte), s, 4)) aus.add(`Trumpf/${t}`); }
+      for (const [t, s] of schilder) { if (ueber(kasten(id), s, 4)) aus.add(`eigene Stichkarte/${t}`); for (const x of S.stich) if (ueber(kasten(x.karte), s, 4)) aus.add(`Stichkarte/${t}`); }
       schilder.forEach(([t, s], i) => schilder.slice(i + 1).forEach(([u, q]) => { if (ueber({ l: s.left, r: s.right, o: s.top, u: s.bottom }, q)) aus.add(`${t}/${u}`); }));
       return [...aus];
     });
