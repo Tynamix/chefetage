@@ -43,7 +43,18 @@ export class Ansicht {
   /** Ab Runde 11 braucht die Hand am Handy zwei Reihen. Dann rückt auf dem Tisch alles etwas nach hinten. */
   get eng() { return this.S.runde > 10 && innerWidth < 700 && !quer() ? 0.35 : 0; }
   get tisch() { return quer() ? "tischquer" : "tisch"; }
-  get trumpfort() { return quer() ? [-7.2, 2] : [-3.45, 2.6]; }
+  /** Die Trumpfkarte liegt oben links neben allem anderen, damit nie etwas darauf liegt. Im Querformat links auf dem Tisch. */
+  get trumpflage() {
+    const nr = `t${innerWidth}x${innerHeight}`; if (this.lage?.nr === nr) return this.lage;
+    if (quer()) return this.lage = { nr, x: -7.2, z: 1.75, s: 1.5 };
+    const breit = Math.min(innerWidth * 0.2, innerHeight * 0.108, 130), oben = ($("menue").getBoundingClientRect().bottom || 56) + 10;
+    return this.lage = this.inTischsicht((b) => {
+      const p = b.zuTisch(10 + breit / 2, oben + breit * 0.75), s = breit / (b.zuPixel(V(p.x + 0.5, 0, p.z))[0] - b.zuPixel(V(p.x - 0.5, 0, p.z))[0]);
+      return { nr, x: p.x, z: p.z, s };
+    });
+  }
+  get trumpfort() { const { x, z } = this.trumpflage; return [x, z]; }
+  get trumpfziel() { const { nr, x, z, s } = this.trumpflage; return { nr, p: V(x, 0.03, z), q: flach(quer() ? 0.05 : 0.02), s }; }
   get stapelort() { return this.trumpfort; } // von hier werden die Karten gegeben
   get faktor() { return TEMPO[this.tempo]; }
 
@@ -120,7 +131,7 @@ export class Ansicht {
       s.hand.slice(0, da).forEach((id, j) => setze(id, { nr: `p${partie.blick}-${i}-${j}-${da}`, p: V(x + (j - (da - 1) / 2) * 0.17, 0.03 + j * 0.012, z), q: flach(-(j - (da - 1) / 2) * 0.09, true), s: 0.66 }));
     });
     S.stich.forEach(({ wer, karte }) => setze(karte, { nr: `s${partie.blick}-${wer}`, ...this.stichziel(wer) }));
-    if (S.trumpfKarte !== null) setze(S.trumpfKarte, { nr: quer() ? "tq" : "t", p: V(this.trumpfort[0], 0.03, this.trumpfort[1]), q: flach(0.05), s: 1.2 });
+    if (S.trumpfKarte !== null) setze(S.trumpfKarte, this.trumpfziel);
     this.karten.forEach((k, id) => { if (!sichtbar.has(id)) { k.verstecke(); k.ziel = null; } if (!eigen.has(id)) k.hellZiel = 1; });
     if (sofort) { this.zeigeMuenzen(); this.zeigeStimmung(); b.fahre(this.tisch, b.ansicht === this.tisch ? 0 : 0.8); }
     this.dimme(); this.zeigeLeiste(); this.zeigePlaetze();
@@ -144,7 +155,7 @@ export class Ansicht {
     const art = S.phase === "trumpf" ? "kaffee" : S.trumpf === null ? "keiner" : S.trumpf;
     this.beschrifteTrumpf(art, art === "kaffee" ? "wird gewählt" : art === "keiner" ? "keiner" : ABTEILUNGEN[art]);
     const m = $("trumpfmarke"); m.hidden = S.trumpfKarte === null; m.dataset.art = art;
-    if (!m.hidden) { m.replaceChildren(zeichen(art), "Trumpf"); const [x, y] = this.tischpunkt(this.trumpfort[0], this.trumpfort[1] - 1.05); m.style.left = `max(2.6rem, ${x}px)`; m.style.top = `${y}px`; }
+    if (!m.hidden) { m.replaceChildren(zeichen(art), "Trumpf"); const { x: tx, z, s } = this.trumpflage, [x, y] = this.tischpunkt(tx, z + s * 0.75); m.style.left = `max(2.6rem, ${x}px)`; m.style.top = `${y}px`; }
   }
   zeigePlaetze() {
     const { S, partie } = this, knapp = this.eng || innerHeight < 620;
@@ -174,9 +185,10 @@ export class Ansicht {
     e.style.left = `clamp(3.1rem, ${px}px, calc(100vw - 3.1rem))`; e.style.top = `${py}px`;
   }
   /** Punkt auf dem Tisch in der Spielansicht, auch wenn die Kamera noch unterwegs ist */
-  tischpunkt(x, z) {
+  tischpunkt(x, z) { return this.inTischsicht((b) => b.zuPixel(V(x, 0, z))); }
+  inTischsicht(tu) {
     const b = this.b, alt = { ...b.blick }, { ruhig, versatz } = b; b.ruhig = true; b.versatz = 0; b.setzeBlick(this.tisch); b.stelleKamera();
-    const p = b.zuPixel(V(x, 0, z));
+    const p = tu(b);
     Object.assign(b.blick, alt); b.ruhig = ruhig; b.versatz = versatz; b.stelleKamera(); return p;
   }
 
@@ -199,8 +211,8 @@ export class Ansicht {
     S.trumpfKarte = trumpf;
     await this.pause(0.55 + Math.min(0.3, S.runde * 0.05)); if (!this.partie) return;
     if (trumpf !== null) {
-      const k = this.karten[trumpf]; k.setze(stapel); k.zeige(); k.ziel = quer() ? "tq" : "t";
-      await k.bewege({ p: V(this.trumpfort[0], 0.03, this.trumpfort[1]), q: flach(0.05), s: 1.2 }, { dauer: 0.45, bogen: 2.6, flug: "salto" });
+      const k = this.karten[trumpf]; k.setze(stapel); k.zeige(); k.ziel = this.trumpfziel.nr;
+      await k.bewege(this.trumpfziel, { dauer: 0.45, bogen: 2.6, flug: "salto" });
       if (!this.partie) return;
     }
     this.trumpfAuftritt(trumpf);
