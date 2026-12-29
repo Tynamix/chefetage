@@ -1,0 +1,8 @@
+{
+  "name": "chefetage",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Stichspiel mit Prognosen im 60er-Jahre-Büro, 3D mit WebGL2, ohne Laufzeit-Abhängigkeiten",
+  "scripts": { "test": "node --test \"test/*.test.js\"" }
+}

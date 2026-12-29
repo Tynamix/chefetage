@@ -1,0 +1,39 @@
+// Startbild: wer spielt mit, wie stark.
+import { rundenZahl } from "../regeln/spiel.js";
+import { ladeEinstellungen, ladeSpiel, merkeEinstellungen } from "../speicher.js";
+import * as klang from "../klang.js";
+import { regeln, wahl, zeile } from "./dialoge.js";
+import { $, el } from "./dom.js";
+
+const KOLLEGEN = ["Gisela", "Herbert", "Renate", "Dieter", "Ingrid", "Günter"];
+const STAERKE = [["leicht", "Azubi"], ["mittel", "Profi"], ["schwer", "Fuchs"]];
+
+export class Start {
+  constructor({ beginne, fortsetzen }) {
+    this.beginne = beginne; this.fortsetzen = fortsetzen;
+    const e = ladeEinstellungen();
+    this.o = { spieler: [{ typ: "mensch", name: "" }, { typ: "computer", name: "Gisela" }, { typ: "computer", name: "Herbert" }, { typ: "computer", name: "Renate" }], staerke: "mittel", reibung: false, ...e.start };
+  }
+  /** Wie bei Wizard: so viele Runden, bis alle 60 Karten verteilt sind. Nur Tests kürzen das ab. */
+  laenge = "voll";
+  merke() { merkeEinstellungen({ start: this.o }); }
+  optionen() {
+    let nr = 0;
+    return { laenge: this.laenge, reibung: this.o.reibung, spieler: this.o.spieler.map((s) => (s.typ === "mensch" ? { typ: "mensch", name: s.name.trim() || `Spieler ${++nr}` } : { typ: "computer", name: s.name, staerke: this.o.staerke })) };
+  }
+  zeige() {
+    const { o } = this, alt = ladeSpiel(), n = o.spieler.length, menschen = o.spieler.filter((s) => s.typ === "mensch").length;
+    const neu = () => { this.merke(); klang.spiele("taste"); this.zeige(); };
+    const dazu = (typ) => { o.spieler.push(typ === "mensch" ? { typ, name: "" } : { typ, name: KOLLEGEN.find((k) => !o.spieler.some((s) => s.name === k)) }); neu(); };
+    $("start").replaceChildren(
+      alt && el("button", { type: "button", class: "fortsetzen", onclick: () => this.fortsetzen(alt) }, el("b", {}, "Weiterspielen"), `Runde ${alt.S.runde} von ${alt.S.runden}, ${alt.S.spieler.map((s) => s.name).join(", ")}`) || "",
+      el("ul", { class: "besetzung", "aria-label": "Mitspieler" }, o.spieler.map((s, i) => el("li", { class: s.typ },
+        s.typ === "mensch" ? el("input", { type: "text", maxlength: 12, autocomplete: "off", "aria-label": `Name von Mensch ${i + 1}`, placeholder: menschen === 1 ? "Dein Name" : "Name", value: s.name, oninput: (e) => { s.name = e.target.value; this.merke(); } }) : el("span", {}, s.name),
+        el("small", {}, s.typ === "mensch" ? "Mensch" : "Computer"),
+        n > 3 && (s.typ === "computer" || menschen > 1) && el("button", { type: "button", class: "weg", "aria-label": `${s.name || "Mensch"} entfernen`, onclick: () => { o.spieler.splice(i, 1); neu(); } }, "×"))),
+        n < 6 && el("li", { class: "dazu" }, el("button", { type: "button", onclick: () => dazu("mensch") }, "+ Mensch"), el("button", { type: "button", onclick: () => dazu("computer") }, "+ Computer"))),
+      menschen < n && zeile("Computer", wahl("Stärke der Computer", STAERKE, o.staerke, (w) => { o.staerke = w; this.merke(); })) || "",
+      zeile("Prognosen dürfen aufgehen", wahl("Dürfen die Prognosen zusammen aufgehen?", [[false, "ja"], [true, "nein"]], o.reibung, (w) => { o.reibung = w; this.merke(); })),
+      el("div", { class: "knoepfe" }, el("button", { type: "button", onclick: regeln }, "Regeln"), el("button", { type: "button", class: "haupt", onclick: () => this.beginne(this.optionen()) }, `${rundenZahl(n, this.laenge)} Runden spielen`)));
+  }
+}
