@@ -9,5 +9,10 @@
   "durable_objects": { "bindings": [{ "name": "RAUM", "class_name": "Spielraum" }] },
   "exports": { "Spielraum": { "type": "durable-object", "storage": "sqlite" } },
   // Nur diese Seiten dürfen den Server benutzen
-  "vars": { "ERLAUBT": "https://chefetage.gh.implement.software https://chefetage-preview.implement.software" }
+  "vars": { "ERLAUBT": "https://chefetage.gh.implement.software https://chefetage-preview.implement.software" },
+  // Für jeden Branch baut Cloudflare einen eigenen Probe-Server mit eigenen Räumen. Er erbt nichts von oben, deshalb steht hier alles noch einmal.
+  "previews": {
+    "durable_objects": { "bindings": [{ "name": "RAUM", "class_name": "Spielraum" }] },
+    "vars": { "ERLAUBT": "https://chefetage-preview.implement.software" }
+  }
 }

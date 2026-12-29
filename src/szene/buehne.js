@@ -80,6 +80,11 @@ export class Buehne {
     return { p: V(x * b, y * h, -tief).applyMatrix4(k.matrixWorld), q: k.quaternion.clone(), breite: 2 * b, hoehe: 2 * h };
   }
   zuPixel(p) { const v = p.clone().project(this.kamera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }
+  /** Punkt auf der Tischplatte unter einem Bildpunkt */
+  zuTisch(px, py) {
+    const s = new Raycaster(); s.setFromCamera(new Vector2((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2), this.kamera);
+    const { origin: o, direction: d } = s.ray; return o.clone().addScaledVector(d, -o.y / d.y);
+  }
   finde(px, py, liste = this.karten) {
     const s = new Raycaster(); s.setFromCamera(new Vector2((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2), this.kamera);
     const t = s.intersectObjects(liste.filter((k) => k.g.visible).map((k) => k.netz), false);

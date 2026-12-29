@@ -7,16 +7,15 @@
 <meta name="description" content="Stichspiel mit Prognosen im 60er-Jahre-Büro, für 3 bis 6 Spieler an einem Gerät.">
 <title>Chefetage</title>
 <link rel="preload" href="assets/fonts/shrikhand-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/stil.css?v=7">
+<link rel="stylesheet" href="css/stil.css?v=11">
 </head>
 <body data-schirm="laden">
 <canvas id="buehne"></canvas>
 <header id="titel"><h1>Chefetage</h1></header>
 <main id="start"></main>
-<div id="leiste"><button id="menue" type="button" aria-label="Menü"><span></span></button><p id="trumpf"></p><p id="runde"></p></div>
+<div id="leiste"><svg aria-hidden="true"><path fill-rule="evenodd"/><path/></svg><div id="trumpfbild" role="img"></div><p id="trumpf"></p><p id="runde"></p><button id="menue" type="button" aria-label="Menü"><span></span></button></div>
 <div id="plaetze"></div>
 <div id="marken"></div>
-<p id="trumpfmarke" hidden></p>
 <p id="hinweis" class="weg" role="status"></p>
 <p id="meldung" class="weg" role="status"></p>
 <p id="getrennt" role="status">Keine Verbindung. Ich versuche es weiter.</p>
@@ -25,6 +24,6 @@
 <section id="bilanz" hidden></section>
 <section id="schutz" hidden></section>
 <p id="fehler">Dein Browser kann die 3D-Ansicht nicht anzeigen. Bitte aktualisiere ihn oder nimm einen anderen.</p>
-<script type="module" src="src/main.js?v=7"></script>
+<script type="module" src="src/main.js?v=11"></script>
 </body>
 </html>

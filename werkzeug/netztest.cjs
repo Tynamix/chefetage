@@ -1,10 +1,11 @@
 // Spielt übers Netz gegen den echten Server, ohne Anzeige: node werkzeug/netztest.cjs
+// Gegen den Server im Internet: ADRESSE=https://… node werkzeug/netztest.cjs
 const assert = require("node:assert/strict"), path = require("path"), { pathToFileURL } = require("url");
 const { starteServer } = require("./server.cjs"), l = (f) => import(pathToFileURL(path.join(__dirname, "..", f)).href);
-const ORIGIN = "https://erlaubt.test", warte = (ms) => new Promise((f) => setTimeout(f, ms));
+const ORIGIN = process.env.ADRESSE ? "https://chefetage.gh.implement.software" : "https://erlaubt.test", warte = (ms) => new Promise((f) => setTimeout(f, ms));
 (async () => {
   const { fuelle, uebernimm } = await l("src/netz/spiegel.js"), { denke, sicht } = await l("src/ki/gegner.js"), { raeumeAb } = await l("src/regeln/spiel.js");
-  const s = await starteServer(), ws = s.adresse.replace("http", "ws");
+  const s = process.env.ADRESSE ? { adresse: process.env.ADRESSE, stoppe() {} } : await starteServer(), ws = s.adresse.replace("http", "ws");
   const auf = (pfad, headers = { Origin: ORIGIN }) => new Promise((f) => { const w = new WebSocket(ws + pfad, { headers }); w.onopen = () => f(w); w.onerror = () => f(null); });
   class Handy {
     constructor(name) { this.name = name; this.schluessel = "schluessel-geheim-" + name; this.fehler = []; this.zuege = 0; }
@@ -24,7 +25,7 @@ const ORIGIN = "https://erlaubt.test", warte = (ms) => new Promise((f) => setTim
       else if (this.S.phase !== "ende" && this.S.dran === this.ich) { this.zuege++; this.sag({ t: "zug", nr: this.nr + 1, antwort: denke({ ...sicht(this.S), staerke: "leicht" }) }); }
     }
   }
-  const bis = async (f, was) => { for (let i = 0; i < 400; i++) { if (f()) return; await warte(25); } throw new Error("Dauert zu lange: " + was); };
+  const bis = async (f, was) => { for (let i = 0; i < 1600; i++) { if (f()) return; await warte(25); } throw new Error("Dauert zu lange: " + was); };
   try {
     assert.equal(await auf("/neu", { Origin: "https://fremd.test" }), null, "fremde Seite abgewiesen"); assert.equal(await auf("/neu", {}), null);
     assert.equal(await (await fetch(s.adresse)).text(), "Chefetage: Der Server läuft.");
@@ -35,7 +36,7 @@ const ORIGIN = "https://erlaubt.test", warte = (ms) => new Promise((f) => setTim
     kim.w.send("ping"); await bis(() => kim.pong, "Lebenszeichen"); kim.w.send("kein json"); kim.w.send("x".repeat(5000));
     const t = Date.now(); kim.sag({ t: "start", laenge: "mittel" });
     await bis(() => kim.S?.runde === 3, "Runde 3"); toni.stumm = true; toni.w.close();
-    await bis(() => kim.raum.plaetze[2].da === false, "Abwesenheit"); await warte(150); const nr = kim.nr; await warte(300); assert.equal(kim.nr, nr, "wartet auf Toni"); toni.stumm = false;
+    await bis(() => kim.raum.plaetze[2].da === false, "Abwesenheit"); await warte(500); const nr = kim.nr; await warte(300); assert.equal(kim.nr, nr, "wartet auf Toni"); toni.stumm = false;
     const spaet = await new Handy("Neu").verbinde("/raum/" + code); await bis(() => spaet.fehler.length, "zu spät"); assert.deepEqual(spaet.fehler, ["laeuft"]);
     await toni.verbinde("/raum/" + code); await bis(() => kim.S.runde >= 5, "geht weiter");
     const alt = alex.w; const zwei = new Handy("Alex"); alex.w = null; await zwei.verbinde("/raum/" + code); await bis(() => alt.readyState === 3, "altes Fenster zu"); 
