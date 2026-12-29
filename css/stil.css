@@ -60,17 +60,16 @@ body:not([data-schirm="start"]) #start { transform: translateY(105%); visibility
 #menue { pointer-events: auto; width: 2.75rem; padding: 0 !important; justify-content: center; }
 #menue span, #menue span::before, #menue span::after { content: ""; display: block; width: 1.15rem; height: .17rem; border-radius: 1rem; background: var(--tinte); }
 #menue span { position: relative; } #menue span::before { position: absolute; top: -.38rem; } #menue span::after { position: absolute; top: .38rem; }
-#runde, #trumpf span:not(.zeichen) { display: grid; gap: 0; line-height: 1.1; } #leiste small { font-size: .78rem; font-weight: 500; } #runde { justify-items: end; align-content: center; }
-#trumpf { font-weight: 700; color: var(--creme); background: var(--tinte); transition: background .3s; } #trumpf b { font-size: 1.12rem; } #trumpf .zeichen svg { width: 1.7rem; height: 1.7rem; }
-#trumpf, #trumpfmarke { box-shadow: 0 0 0 .14rem var(--creme); }
-#trumpfmarke { position: fixed; transform: translate(-50%, -88%); display: flex; align-items: center; gap: .25rem; padding: .08rem .5rem .12rem .35rem; border-radius: .6rem; font-size: .85rem; font-weight: 700; color: var(--creme); background: var(--tinte); pointer-events: none; }
+#runde, #trumpf span:not(.zeichen) { display: grid; gap: 0; line-height: 1.1; } :is(#leiste, #trumpf) small { font-size: .78rem; font-weight: 500; } #runde { justify-items: end; align-content: center; }
+#trumpf { position: fixed; min-height: 2.75rem; display: flex; align-items: center; gap: .4rem; padding: 0 .8rem; border-radius: 1rem; white-space: pre; pointer-events: none; line-height: 1.1; font-weight: 700; color: var(--creme); background: var(--tinte); transition: background .3s; } #trumpf b { font-size: 1.12rem; } #trumpf .zeichen svg { width: 1.7rem; height: 1.7rem; }
+#trumpf { box-shadow: 0 0 0 .14rem var(--creme); }
 .zeichen { display: inline-grid; } .zeichen svg { width: 1.35em; height: 1.35em; fill: currentColor; }
-:is(#trumpf, #trumpfmarke)[data-art="0"], [data-art="0"]:is(button, .klein span) { background: var(--petrol); }
-:is(#trumpf, #trumpfmarke)[data-art="1"], [data-art="1"]:is(button, .klein span) { background: var(--tomate); }
-:is(#trumpf, #trumpfmarke)[data-art="2"], [data-art="2"]:is(button, .klein span) { background: var(--pflaume); }
-:is(#trumpf, #trumpfmarke)[data-art="3"], [data-art="3"]:is(button, .klein span) { background: var(--olive); }
-:is(#trumpf, #trumpfmarke)[data-art="kaffee"] { background: var(--senf); color: var(--tinte); }
-body:not([data-schirm="spiel"]) :is(#leiste, #plaetze, #marken, #trumpfmarke, #hinweis, #meldung) { display: none; }
+#trumpf[data-art="0"], [data-art="0"]:is(button, .klein span) { background: var(--petrol); }
+#trumpf[data-art="1"], [data-art="1"]:is(button, .klein span) { background: var(--tomate); }
+#trumpf[data-art="2"], [data-art="2"]:is(button, .klein span) { background: var(--pflaume); }
+#trumpf[data-art="3"], [data-art="3"]:is(button, .klein span) { background: var(--olive); }
+#trumpf[data-art="kaffee"] { background: var(--senf); color: var(--tinte); }
+body:not([data-schirm="spiel"]) :is(#leiste, #plaetze, #marken, #trumpf, #hinweis, #meldung) { display: none; }
 body:has(#bilanz:not([hidden])) :is(#runde, #trumpf) { display: none; }
 #plaetze, #marken { position: fixed; inset: 0; pointer-events: none; }
 .platz { position: absolute; transform: translate(-50%, 0); display: grid; justify-items: center; min-width: 5rem; max-width: 6.4rem; padding: .12rem .6rem .2rem; background: var(--tinte); color: var(--creme); border-radius: .8rem; line-height: 1.2; font-size: .95rem; }
@@ -85,8 +84,12 @@ body:has(#bilanz:not([hidden])) :is(#runde, #trumpf) { display: none; }
 #hinweis, #meldung { position: fixed; inset: calc(var(--oben) + 3.4rem) 0 auto; margin: auto; width: fit-content; max-width: 92vw; padding: .4rem 1.1rem; text-align: center; text-wrap: balance; background: var(--senf); font-weight: 700; border-radius: 1.2rem; pointer-events: none; transition: opacity .18s; }
 #meldung { background: var(--creme); font-weight: 600; } #meldung.fehler { background: var(--tomate); color: var(--creme); }
 .weg:is(#hinweis, #meldung) { opacity: 0; }
-/* Hochformat: Links oben liegt die Trumpfkarte, die Hinweise rücken daneben */
-@media (max-aspect-ratio: 11/10) { body:has(#trumpfmarke:not([hidden])) :is(#hinweis, #meldung) { left: calc(min(20vw, 10.8vh, 130px) + 1.1rem); right: .6rem; max-width: calc(100vw - min(20vw, 10.8vh, 130px) - 1.7rem); } }
+/* Hochformat: links oben die Trumpfkarte mit ihrem Schild, rechts Menü und Runde, dazwischen die Hinweise */
+@media (max-aspect-ratio: 11/10) {
+  #leiste { left: auto; flex-direction: column; align-items: flex-end; }
+  #trumpf.ankarte { border-radius: 0 1rem 1rem 0; }
+  #hinweis, #meldung { top: calc(var(--oben) + 3.15rem); font-size: .95rem; left: calc(var(--trumpfbreit, 4.6rem) + 1.2rem); right: 6.3rem; max-width: none; padding: .22rem .7rem .28rem; line-height: 1.15; }
+}
 #frage { position: fixed; inset: auto .6rem calc(var(--hand, 10rem) + .6rem); margin: auto; width: fit-content; min-width: min(20rem, 94vw); max-width: min(27rem, calc(100vw - 1.2rem)); padding: .9rem 1rem 1rem; background: var(--creme); border-radius: 1.4rem; text-align: center; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; max-height: calc(100dvh - var(--hand, 10rem) - 1.2rem); overflow: auto; }
 #frage h2 { font-size: 1.35rem; } #frage .info { display: flex; justify-content: space-between; gap: .8rem; padding: 0 .2rem; font-size: 1rem; white-space: nowrap; } .info b { overflow: hidden; text-overflow: ellipsis; }
 .folge { list-style: none; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .25rem; }
@@ -130,15 +133,16 @@ dialog header { position: sticky; top: 0; display: flex; justify-content: space-
   body[data-schirm="spiel"] #frage { inset-inline: 19rem .6rem; }
   #schutz { width: fit-content; max-width: 96vw; grid-auto-flow: column; justify-content: center; align-items: center; column-gap: 1.4rem; padding-inline: 1.6rem; }
   body:has(#schutz:not([hidden])) .platz.ich { top: auto !important; bottom: calc(max(var(--hand, 10rem) * .8, 5.6rem) + .5rem); }
-  #hinweis, #meldung { top: calc(var(--oben) + 6.8rem); margin: 0; left: max(.6rem, env(safe-area-inset-left)); right: auto; max-width: 15rem; }
+  #trumpf { transform: translate(-50%, -35%); min-height: 2.4rem; }
+  #hinweis, #meldung { top: calc(var(--oben) + 6.8rem); margin: 0; left: max(.6rem, env(safe-area-inset-left)); right: auto; max-width: 10.2rem; font-size: .95rem; padding-inline: .8rem; }
 }
 @media (max-width: 460px) { #leiste { gap: .4rem; } #leiste > * { font-size: 1rem; padding: 0 .7rem; } }
 @media (max-width: 400px) { .folge[data-n="4"] li { display: grid; justify-items: center; gap: 0; line-height: 1.15; } #start .haupt { font-size: 1.15rem; padding-inline: .5rem; } thead th { font-size: .8rem; } #bilanz :is(th, td) { padding-inline: .15rem; } }
 @media (max-width: 380px) {
   .abteilungen > * { padding: 0 .55rem; font-size: .95rem; gap: .35rem; } .viele button { width: 2.45rem; height: 2.45rem; } .viele { gap: .25rem; } #frage { padding: .7rem .7rem .8rem; }
-  #leiste > * { font-size: .88rem; padding: 0 .55rem; }
+  #leiste > * { font-size: .88rem; padding: 0 .55rem; } #trumpf { padding: 0 .6rem; } #trumpf b { font-size: 1.02rem; }
   .wahl button { padding: 0 .6rem; } .platz { font-size: .82rem; min-width: 4.2rem; padding: .1rem .4rem; } .platz span { font-size: .95rem; }
   .besetzung li { padding: .3rem .65rem; } #start .besetzung li.dazu button { font-size: .85rem; }
 }
-@media (max-width: 340px) { .platz.aussen.aussen { min-width: 3.6rem; padding-inline: .3rem; } #frage .info { font-size: .92rem; } .folge li { font-size: .8rem; } }
+@media (max-width: 340px) { #leiste #runde { min-height: 0; height: 1.45rem; } #runde small { display: none; } #hinweis { font-size: .74rem; white-space: nowrap; padding-inline: .35rem; left: calc(var(--trumpfbreit, 4.6rem) + .8rem); right: 5.5rem; } .platz.aussen.aussen { min-width: 3.6rem; padding-inline: .3rem; } #frage .info { font-size: .92rem; } .folge li { font-size: .8rem; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

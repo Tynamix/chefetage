@@ -43,14 +43,14 @@ export class Ansicht {
   /** Ab Runde 11 braucht die Hand am Handy zwei Reihen. Dann rückt auf dem Tisch alles etwas nach hinten. */
   get eng() { return this.S.runde > 10 && innerWidth < 700 && !quer() ? 0.35 : 0; }
   get tisch() { return quer() ? "tischquer" : "tisch"; }
-  /** Die Trumpfkarte liegt oben links neben allem anderen, damit nie etwas darauf liegt. Im Querformat links auf dem Tisch. */
+  /** Die Trumpfkarte liegt oben links in der Ecke, damit nie etwas darauf liegt. Im Querformat links auf dem Tisch. */
   get trumpflage() {
     const nr = `t${innerWidth}x${innerHeight}`; if (this.lage?.nr === nr) return this.lage;
     if (quer()) return this.lage = { nr, x: -7.2, z: 1.75, s: 1.5 };
-    const breit = Math.min(innerWidth * 0.2, innerHeight * 0.108, 130), oben = ($("menue").getBoundingClientRect().bottom || 56) + 10;
+    const breit = Math.min(innerWidth * 0.2, innerHeight * 0.108, 130), oben = $("leiste").getBoundingClientRect().top || 10;
     return this.lage = this.inTischsicht((b) => {
       const p = b.zuTisch(10 + breit / 2, oben + breit * 0.75), s = breit / (b.zuPixel(V(p.x + 0.5, 0, p.z))[0] - b.zuPixel(V(p.x - 0.5, 0, p.z))[0]);
-      return { nr, x: p.x, z: p.z, s };
+      return { nr, x: p.x, z: p.z, s, breit, oben };
     });
   }
   get trumpfort() { const { x, z } = this.trumpflage; return [x, z]; }
@@ -148,14 +148,16 @@ export class Ansicht {
     return i === this.partie.blick ? [2.5, 2.8] : Math.abs(x) > 3 ? [x < 0 ? -3.7 : 3.1, z + 2.3] : [x === 0 ? 1.05 : x < 0 ? x - 1.3 : x + 1, z + 0.1]; }
   zeigeStimmung() { const S = this.S; this.b.farbig = S.trumpf !== null; this.b.stimmung(S.phase === "trumpf" ? "gold" : S.trumpf); }
 
-  beschrifteTrumpf(art, text) { const t = $("trumpf"); t.dataset.art = art; t.replaceChildren(zeichen(art), el("span", {}, el("small", {}, "Trumpf"), el("b", {}, text))); }
   zeigeLeiste() {
     const S = this.S;
     $("runde").replaceChildren(el("small", {}, "Runde"), el("b", {}, `${S.runde} von ${S.runden}`));
     const art = S.phase === "trumpf" ? "kaffee" : S.trumpf === null ? "keiner" : S.trumpf;
-    this.beschrifteTrumpf(art, art === "kaffee" ? "wird gewählt" : art === "keiner" ? "keiner" : ABTEILUNGEN[art]);
-    const m = $("trumpfmarke"); m.hidden = S.trumpfKarte === null; m.dataset.art = art;
-    if (!m.hidden) { m.replaceChildren(zeichen(art), "Trumpf"); const { x: tx, z, s } = this.trumpflage, [x, y] = this.tischpunkt(tx, z + s * 0.75); m.style.left = `max(2.6rem, ${x}px)`; m.style.top = `${y}px`; }
+    // Das Schild hängt an der Karte: im Hochformat rechts daneben, im Querformat auf ihrem unteren Rand
+    const t = $("trumpf"), karte = S.trumpfKarte !== null, { x, z, s, breit, oben } = this.trumpflage;
+    t.hidden = false; t.dataset.art = art; t.className = karte ? "ankarte" : "";
+    t.replaceChildren(karte ? "" : zeichen(art), el("span", {}, el("small", {}, "Trumpf"), el("b", {}, art === "kaffee" ? "wird gewählt" : art === "keiner" ? "keiner" : ABTEILUNGEN[art])));
+    if (quer()) { const [px, py] = this.tischpunkt(x, z + s * 0.75); t.style.left = `max(4.5rem, ${px}px)`; t.style.top = `${py}px`; }
+    else { t.style.left = `${karte ? 10 + breit : 10}px`; t.style.top = `${oben}px`; document.body.style.setProperty("--trumpfbreit", `${breit}px`); }
   }
   zeigePlaetze() {
     const { S, partie } = this, knapp = this.eng || innerHeight < 620;
@@ -205,7 +207,7 @@ export class Ansicht {
     const stapel = { p: V(this.stapelort[0], 0.4, this.stapelort[1]), q: flach(0, true), s: 0.95, w: 0 };
     S.spieler.forEach((s) => s.hand.forEach((id) => { this.karten[id].setze(stapel); this.karten[id].zeige(); }));
     this.zeige();
-    this.beschrifteTrumpf("keiner", "…"); $("trumpfmarke").hidden = true;
+    $("trumpf").hidden = true; // kommt erst mit der Karte
     S.spieler.forEach((s, i) => { if (i !== partie.blick) s.hand.slice(0, 6).forEach((id, j) => { const w = this.karten[id].weg; if (w) { w.t = -(i * 0.04 + j * 0.05); w.bogen = 1.1; } }); });
     const schritt = Math.min(0.05, 0.5 / this.hand.length); this.hand.forEach((h, j) => { h.ab = b.zeit + (0.12 + j * schritt) * this.faktor; });
     S.trumpfKarte = trumpf;
@@ -314,7 +316,7 @@ export class Ansicht {
   }
   frageKarte() {
     const S = this.S, ok = darf(S), f = gefordert(S.stich.map((x) => x.karte)), muss = f !== null && S.spieler[S.dran].hand.some((k) => farbe(k) === f);
-    this.hinweis(muss ? `Bediene ${ABTEILUNGEN[f]}` : S.stich.length ? "Du bist dran, freie Wahl" : "Du spielst aus");
+    this.hinweis(muss ? `Bediene ${ABTEILUNGEN[f]}` : S.stich.length ? "Freie Wahl" : "Du spielst aus");
     if (ok.length === 1) this.gewaehlt = ok[0];
     this.dimme();
   }
@@ -394,7 +396,7 @@ export class Ansicht {
   /** @param beiWeiter im Internetspiel: Der Zettel bleibt nach dem Tipp liegen, bis alle so weit sind */
   bilanz(ende, { beiWeiter } = {}) {
     const { S, b } = this, runde = S.verlauf.at(-1), liste = rangliste(S), hoch = Math.max(...liste.map((x) => x.punkte)), tief = Math.min(0, ...liste.map((x) => x.punkte));
-    this.inBilanz = true; $("trumpfmarke").hidden = true; this.hand = []; this.karten.forEach((k) => { k.verstecke(); k.ziel = null; }); b.stapel(...this.stapelort, 0);
+    this.inBilanz = true; $("trumpf").hidden = true; this.hand = []; this.karten.forEach((k) => { k.verstecke(); k.ziel = null; }); b.stapel(...this.stapelort, 0);
     b.raeumeMuenzen(); $("plaetze").replaceChildren(); this.hinweis(""); $("meldung").classList.add("weg");
     b.tempo = 1; b.fahre(quer() ? "bilanzquer" : "bilanz", 0.7); klang.spiele(ende ? "sieg" : "bilanz");
     const orte = b.zeigeBalken(S.spieler.map((s) => ({ anteil: hoch === tief ? 0 : (s.punkte - tief) / (hoch - tief), spitze: s.punkte === hoch, minus: s.punkte < 0 })));
@@ -425,7 +427,7 @@ export class Ansicht {
   brichAb() {
     this.offen = null; this.wecker?.(); this.partie = null; this.hand = []; this.zug = null; this.gewaehlt = null;
     this.karten.forEach((k) => { k.verstecke(); k.ziel = null; k.hellZiel = 1; }); this.b.raeumeMuenzen(); this.b.stapel(...this.stapelort, 0); this.raeumeBilanz();
-    for (const id of ["frage", "schutz", "bilanz", "trumpfmarke"]) $(id).hidden = true;
+    for (const id of ["frage", "schutz", "bilanz", "trumpf"]) $(id).hidden = true;
     $("plaetze").replaceChildren(); this.hinweis(""); $("meldung").classList.add("weg"); this.b.farbig = false; this.b.stimmung(null); this.b.tempo = 1;
   }
   passeAn() { if (this.inBilanz) this.passeBilanzAn(); else if (this.partie) { if (this.b.ansicht !== this.tisch) this.b.fahre(this.tisch, 0); this.zeige(); } }
