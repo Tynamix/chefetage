@@ -2,6 +2,8 @@
 export const ABTEILUNGEN = ["Rechenzentrum", "Vertrieb", "Werbung", "Buchhaltung"];
 export const RAENGE = [null, "Praktikant", "Lehrling", "Bote", "Tippkraft", "Telefonzentrale", "Sachbearbeitung", "Sekretariat", "Außendienst", "Fachkraft", "Abteilungsleitung", "Prokura", "Direktion", "Vorstand"];
 export const ANZAHL = 60;
+/** Namen der Computer-Gegner */
+export const KOLLEGEN = ["Gisela", "Herbert", "Renate", "Dieter", "Ingrid", "Günter"];
 
 export const istChef = (k) => k >= 52 && k < 56;
 export const istKaffee = (k) => k >= 56;

@@ -45,12 +45,12 @@ export function letzterStich(S) {
     return el("li", { class: wer === S.letzter.wer ? "sieger" : "" }, bild, el("b", {}, S.spieler[wer].name), el("small", {}, wer === S.letzter.wer ? "macht den Stich" : ""));
   })) : el("p", {}, "In dieser Runde ist noch kein Stich gespielt."));
 }
-export function menue({ S, tempo, beiTempo, beiTon, beenden }) {
+export function menue({ S, tempo, beiTempo, beiTon, beenden, netz }) {
   const zu = zeige("Pause", [
     zeile("Tempo", wahl("Tempo", [["ruhig", "ruhig"], ["normal", "normal"], ["flott", "flott"]], tempo, beiTempo)),
     zeile("Ton", wahl("Ton", [[false, "an"], [true, "aus"]], klang.istStumm(), beiTon)),
     el("p", { class: "tipp" }, "Tippst du auf den Tisch, während andere spielen, geht es sofort weiter bis zu deinem Zug."),
     el("div", { class: "stapel" }, el("button", { type: "button", onclick: () => { zu(); punkteblock(S()); } }, "Punkte ansehen"), el("button", { type: "button", onclick: () => { zu(); letzterStich(S()); } }, "Letzter Stich"), el("button", { type: "button", onclick: () => { zu(); regeln(); } }, "Spielregeln"),
-      el("button", { type: "button", onclick: () => { zu(); beenden(); } }, "Zum Startbild")),
+      el("button", { type: "button", onclick: () => { zu(); beenden(); } }, netz ? "Spiel verlassen" : "Zum Startbild")),
   ]);
 }

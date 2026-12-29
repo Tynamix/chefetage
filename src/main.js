@@ -6,6 +6,8 @@ import { menue } from "./ui/dialoge.js";
 import { $ } from "./ui/dom.js";
 import { Partie } from "./partie.js";
 import { Denker } from "./ki/denker.js";
+import { server } from "./netz/adresse.js";
+import { Netz } from "./netz/netz.js";
 import * as klang from "./klang.js";
 import { ladeEinstellungen, ladeSpiel, merkeEinstellungen } from "./speicher.js";
 import { Quaternion, Vector3 } from "./fremd/three.js";
@@ -43,17 +45,23 @@ async function los() {
 
   function insSpiel() { karten.forEach((k) => k.verstecke()); partie = new Partie(ansicht, denker); schirm("spiel"); }
   const beginne = (o) => { klang.wecke(); letzte = o; insSpiel(); partie.beginne(o); };
-  const start = new Start({ beginne, fortsetzen: (s) => { klang.wecke(); letzte = { laenge: start.laenge, reibung: s.S.reibung, spieler: s.S.spieler.map(({ name, typ, staerke }) => ({ name, typ, staerke })) }; insSpiel(); partie.setzeFort(s); } });
+  const netz = new Netz({
+    ansicht, denker, neuzeichnen: () => start.zeige(), zeigeStart: () => zumStart(),
+    zeigeSpiel: () => { partie?.verlasse(); partie = null; karten.forEach((k) => k.verstecke()); schirm("spiel"); },
+  });
+  const start = new Start({ netz, beginne, fortsetzen: (s) => { klang.wecke(); letzte = { laenge: start.laenge, reibung: s.S.reibung, spieler: s.S.spieler.map(({ name, typ, staerke }) => ({ name, typ, staerke })) }; insSpiel(); partie.setzeFort(s); } });
   function zumStart() { partie?.verlasse(); partie = null; erstes = true; start.zeige(); schirm("start"); b.fahre("start", 0.9); }
-  ansicht.beimBeenden = (w) => { if (w === "nochmal") { partie.verlasse(); beginne(letzte); } else zumStart(); };
+  ansicht.beimBeenden = (w) => { if (netz.partie) { if (w === "nochmal") netz.zumRaum(); else netz.verlasse(); } else if (w === "nochmal") { partie.verlasse(); beginne(letzte); } else zumStart(); };
   $("menue").onclick = () => menue({
-    S: () => partie.S, tempo: ansicht.tempo, beenden: zumStart,
+    S: () => (netz.partie || partie).S, tempo: ansicht.tempo, netz: !!netz.partie, beenden: () => (netz.partie ? netz.verlasse() : zumStart()),
     beiTempo: (t) => { ansicht.tempo = t; b.tempo = 1 / ansicht.faktor; merkeEinstellungen({ tempo: t }); }, beiTon: (s) => { klang.setzeStumm(s); merkeEinstellungen({ stumm: s }); },
   });
 
   let uhr;
   addEventListener("resize", () => { clearTimeout(uhr); uhr = setTimeout(() => { b.passeAn(); ansicht.passeAn(); }, 60); });
   start.zeige(); schirm("start"); b.fahre("start", 0); b.stelleKamera(); b.starte();
-  window.Chefetage = { b, ansicht, karten, start, zumStart, get partie() { return partie; } }; // zum Testen in der Konsole
+  // Seite neu geladen: zurück in den Raum
+  if (server() && netz.einladung && netz.einladung === netz.gemerkt?.code) netz.trittBei(netz.einladung);
+  window.Chefetage = { b, ansicht, karten, start, zumStart, netz, get partie() { return netz.partie || partie; } }; // zum Testen in der Konsole
 }
 los();

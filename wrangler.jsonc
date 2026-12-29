@@ -1,0 +1,13 @@
+// Server für das Internetspiel bei Cloudflare. Wird dort bei jedem Merge auf main neu bereitgestellt.
+{
+  "name": "chefetage",
+  "main": "server/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "RAUM", "class_name": "Spielraum" }] },
+  "exports": { "Spielraum": { "type": "durable-object", "storage": "sqlite" } },
+  // Nur diese Seiten dürfen den Server benutzen
+  "vars": { "ERLAUBT": "https://chefetage.gh.implement.software https://chefetage-preview.implement.software" }
+}

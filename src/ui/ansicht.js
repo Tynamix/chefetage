@@ -150,8 +150,8 @@ export class Ansicht {
     const { S, partie } = this, knapp = this.eng || innerHeight < 620;
     $("plaetze").replaceChildren(...S.spieler.map((s, i) => {
       const [x, z] = this.sitz(i), ich = i === partie.blick, hinten = z < -4 && !quer(), dran = S.dran === i && !["stich", "abrechnung", "ende"].includes(S.phase);
-      const e = el("div", { class: `platz${ich ? " ich" : ""}${dran ? " dran" : ""}${hinten ? " hinten" : ""}` }, el("b", {}, ich && !partie.mehrereMenschen ? "Du" : s.name),
-        s.prognose === null ? el("span", {}, dran && s.typ === "computer" ? "überlegt" : S.geber === i ? (this.istDu(i) ? "gibst" : "gibt") : "–")
+      const e = el("div", { class: `platz${ich ? " ich" : ""}${dran ? " dran" : ""}${hinten ? " hinten" : ""}${partie.fort?.(i) ? " fort" : ""}` }, el("b", {}, ich && !partie.mehrereMenschen ? "Du" : s.name),
+        s.prognose === null ? el("span", {}, dran && !ich && (partie.netz || s.typ === "computer") ? "überlegt" : S.geber === i ? (this.istDu(i) ? "gibst" : "gibt") : "–")
           : el("span", { class: s.stiche === s.prognose ? "genau" : s.stiche > s.prognose ? "drueber" : "", "aria-label": `${s.stiche} von ${s.prognose} Stichen` }, `${s.stiche} von ${s.prognose}`));
       if (ich && quer()) { e.style.left = `${Math.min(this.handRechts + 62, innerWidth - 58)}px`; e.style.top = `${innerHeight - 58}px`; return e; }
       if (!ich && Math.abs(x) > 3) { // außen: am Rand entlang, damit die Schilder nicht in die Karten ragen
@@ -229,6 +229,7 @@ export class Ansicht {
   async karteGespielt(wer, id) {
     const { b, S } = this, k = this.karten[id], ziel = this.stichziel(wer);
     this.gewaehlt = null; this.hinweis("");
+    if (!k.g.visible) { const [x, z] = this.sitz(wer); k.setze({ p: V(x, 0.06, z), q: flach(0, true), s: 0.66, w: 0 }); } // große Hände liegen nicht ganz aus
     k.zeige(); k.hellZiel = 1; k.ziel = `s${this.partie.blick}-${wer}`;
     const flug = istChef(id) ? k.bewege(ziel, { dauer: 0.8, bogen: 2, flug: "segeln" }) : istKaffee(id) ? k.bewege(ziel, { dauer: 0.5, bogen: 2.8, flug: "salto" }) : k.bewege(ziel, { dauer: 0.36, bogen: 1.2 });
     if (istChef(id)) klang.spiele("chef");
@@ -240,6 +241,12 @@ export class Ansicht {
       for (const x of S.stich) if (x.karte !== id) { const o = this.karten[x.karte].g.position, dx = o.x - ziel.p.x, dz = o.z - ziel.p.z, l = Math.hypot(dx, dz) || 1; this.karten[x.karte].schubse(dx / l * 0.45, dz / l * 0.45); }
     } else if (istChef(id)) b.spruehe(ziel.p, ["#f5e9d0", "#e3a79a"], 7, 2);
     else klang.spiele("legen");
+  }
+  /** Zwei verdeckte Karten tauschen unbemerkt den Platz: Im Internetspiel steht erst beim Ausspielen fest, welche es ist. */
+  tausche(a, b) {
+    const x = this.karten[a], y = this.karten[b], lage = (k) => ({ p: k.g.position.clone(), q: k.g.quaternion.clone(), s: k.g.scale.x, w: k.woelbung, da: k.g.visible, ziel: k.weg ? null : k.ziel });
+    const l = lage(x), m = lage(y);
+    for (const [k, n] of [[x, m], [y, l]]) { k.halt(); k.setze(n); k.g.visible = n.da; k.ziel = n.ziel; }
   }
   async zeigeStich() {
     const S = this.S, g = S.stich[gewinner(S.stich.map((x) => x.karte), S.trumpf)], ziel = this.stichziel(g.wer);
@@ -372,7 +379,8 @@ export class Ansicht {
 
   // ---------- Bilanz nach jeder Runde ----------
 
-  bilanz(ende) {
+  /** @param beiWeiter im Internetspiel: Der Zettel bleibt nach dem Tipp liegen, bis alle so weit sind */
+  bilanz(ende, { beiWeiter } = {}) {
     const { S, b } = this, runde = S.verlauf.at(-1), liste = rangliste(S), hoch = Math.max(...liste.map((x) => x.punkte)), tief = Math.min(0, ...liste.map((x) => x.punkte));
     this.inBilanz = true; $("trumpfmarke").hidden = true; this.hand = []; this.karten.forEach((k) => { k.verstecke(); k.ziel = null; }); b.stapel(...this.stapelort, 0);
     b.raeumeMuenzen(); $("plaetze").replaceChildren(); this.hinweis(""); $("meldung").classList.add("weg");
@@ -389,9 +397,13 @@ export class Ansicht {
         el("table", {}, el("thead", {}, el("tr", {}, ["", "Angesagt", "Gemacht", "Runde", "Gesamt"].map((t) => el("th", { scope: "col" }, t)))),
           el("tbody", {}, liste.map(({ i, platz, punkte }) => { const r = runde[i]; return el("tr", { class: r.plus > 0 ? "gut" : "" }, el("th", { scope: "row" }, `${platz}. ${this.nenne(i)}`), el("td", {}, String(r.prognose)), el("td", {}, String(r.stiche)), el("td", { class: "plus" }, (r.plus > 0 ? "+" : "") + r.plus), el("td", {}, el("b", {}, String(punkte)))); }))),
         ende ? el("div", { class: "knoepfe" }, el("button", { type: "button", onclick: () => zu("menue") }, "Zum Start"), el("button", { type: "button", class: "haupt", onclick: () => zu("nochmal") }, "Noch mal"))
-          : el("div", { class: "knoepfe eins" }, el("button", { type: "button", class: "haupt", onclick: () => zu("weiter") }, `Weiter zu Runde ${S.runde + 1}`)));
+          : el("div", { class: "knoepfe eins" }, el("button", { type: "button", class: "haupt", onclick: () => (beiWeiter ? beiWeiter() : zu("weiter")) }, `Weiter zu Runde ${S.runde + 1}`)));
       $("bilanz").hidden = false; this.passeBilanzAn();
     });
+  }
+  warteAuf(namen) {
+    const k = $("bilanz").querySelector(".haupt"); if (!k) return;
+    k.disabled = true; k.textContent = !namen.length ? "Moment …" : namen.length < 3 ? `Warte auf ${namen.join(" und ")}` : `Warte auf ${namen.length} andere`;
   }
   /** Im Querformat steht die Tabelle rechts, also rücken die Säulen nach links */
   passeBilanzAn() { const n = quer() ? "bilanzquer" : "bilanz"; if (this.b.ansicht !== n) this.b.fahre(n, 0.4); this.b.versatzZiel = quer() ? $("bilanz").offsetWidth / 2 : 0; }
