@@ -7,13 +7,19 @@
 <meta name="description" content="Stichspiel mit Prognosen im 60er-Jahre-Büro, für 3 bis 6 Spieler an einem Gerät.">
 <title>Chefetage</title>
 <link rel="preload" href="assets/fonts/shrikhand-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/stil.css?v=11">
+<link rel="stylesheet" href="css/stil.css?v=13">
 </head>
 <body data-schirm="laden">
 <canvas id="buehne"></canvas>
 <header id="titel"><h1>Chefetage</h1></header>
+<div id="laden">
+<svg viewBox="-104 -104 208 124" aria-hidden="true"><path class="schild" d="M-102 12V0A102 102 0 0 1 102 0V12A6 6 0 0 1 96 18H-96A6 6 0 0 1 -102 12Z"/><path style="fill:var(--petrol)" d="M-90.6 -16.0A92 92 0 0 1 -68.4 -61.6L-49.0 -44.2A66 66 0 0 0 -65.0 -11.5Z"/><path style="fill:var(--tomate)" d="M-68.4 -61.6A92 92 0 0 1 -25.4 -88.4L-18.2 -63.4A66 66 0 0 0 -49.0 -44.2Z"/><path style="fill:var(--pflaume)" d="M-25.4 -88.4A92 92 0 0 1 25.4 -88.4L18.2 -63.4A66 66 0 0 0 -18.2 -63.4Z"/><path style="fill:var(--olive)" d="M25.4 -88.4A92 92 0 0 1 68.4 -61.6L49.0 -44.2A66 66 0 0 0 18.2 -63.4Z"/><path style="fill:var(--senf)" d="M68.4 -61.6A92 92 0 0 1 90.6 -16.0L65.0 -11.5A66 66 0 0 0 49.0 -44.2Z"/><text x="-71.0" y="-28.6">1</text><text x="-41.9" y="-61.0">2</text><text x="0.0" y="-73.0">3</text><text x="41.9" y="-61.0">4</text><text x="71.0" y="-28.6">5</text><g class="zeiger"><path d="M-4 0L0 -62L4 0Z"/></g><circle r="9"/></svg>
+<p><b>Aufzug nach oben</b> <span id="prozent">0 %</span></p>
+<div id="balken" role="progressbar" aria-label="Das Spiel wird geladen" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+</div>
+<div id="gestrandet"><p>Der Aufzug steckt fest: Das Spiel konnte nicht geladen werden.</p><button id="neuladen" class="haupt" type="button">Noch mal versuchen</button></div>
 <main id="start"></main>
-<div id="leiste"><svg aria-hidden="true"><path fill-rule="evenodd"/><path/></svg><div id="trumpfbild" role="img"></div><p id="trumpf"></p><p id="runde"></p><button id="menue" type="button" aria-label="Menü"><span></span></button></div>
+<div id="leiste"><svg aria-hidden="true"><path fill-rule="evenodd"/><path/></svg><div id="trumpfbild" role="img"></div><p id="trumpf"></p><p id="runde"></p><p id="angesagt"></p><button id="menue" type="button" aria-label="Menü"><span></span></button></div>
 <div id="plaetze"></div>
 <div id="marken"></div>
 <p id="hinweis" class="weg" role="status"></p>
@@ -24,6 +30,6 @@
 <section id="bilanz" hidden></section>
 <section id="schutz" hidden></section>
 <p id="fehler">Dein Browser kann die 3D-Ansicht nicht anzeigen. Bitte aktualisiere ihn oder nimm einen anderen.</p>
-<script type="module" src="src/main.js?v=11"></script>
+<script type="module" src="src/laden.js?v=13"></script>
 </body>
 </html>
