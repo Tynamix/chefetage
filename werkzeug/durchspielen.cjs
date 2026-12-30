@@ -15,7 +15,7 @@ mitBrowser(async (seite) => {
       partie.S.spieler.forEach((s, i) => { if (i !== offenFuer) for (const id of s.hand) { const g = karten[id].g; if (!g.visible) continue; const v = g.position.clone().set(0, 0, 1).applyQuaternion(g.quaternion), z = b.kamera.position.clone().sub(g.position), [x, y] = b.zuPixel(g.position); if (v.dot(z) / z.length() > 0.05 && x > -50 && x < innerWidth + 50 && y > -50 && y < innerHeight + 50) window.verraten.add(`Runde ${partie.S.runde}: Karte ${id} von ${s.name}, offen für ${offenFuer}`); } });
     };
   });
-  let rueckblicke = 0, zuege = 0, falsch = 0, gezogen = 0, weitergaben = 0, laengste = 0;
+  let rueckblicke = 0, zuege = 0, falsch = 0, getippt = 0, gezogen = 0, weitergaben = 0, laengste = 0;
   for (let i = 0; i < 2000; i++) {
     const t = await weiter(); laengste = Math.max(laengste, t);
     if (t >= 60) throw new Error("Hängt: " + await p.evaluate(() => JSON.stringify({ phase: Chefetage.partie.S.phase, dran: Chefetage.partie.S.dran })));
@@ -63,7 +63,13 @@ mitBrowser(async (seite) => {
     }
     if (!gespielt) { await p.bild((process.env.TMPDIR || ".") + "/fehler.png", 0.1); throw new Error("Keine Karte ließ sich spielen, siehe fehler.png"); }
     zuege++;
-    if (zuege % 5 === 0) await p.evaluate(() => { const c = Chefetage; if (!c.ansicht.offen) c.ansicht.spule(); });
+    // Ungeduldig auf den leeren Tisch tippen, während andere spielen: Das darf nichts beschleunigen.
+    if (zuege % 5 === 0 && await p.evaluate(() => !Chefetage.ansicht.offen && !!Chefetage.partie && !Chefetage.ansicht.inBilanz)) {
+      const o = await p.evaluate(() => ({ x: innerWidth / 2, y: Chefetage.ansicht.handOben - 30 }));
+      for (let i = 0; i < 4; i++) await p.touchscreen.tap(o.x, o.y);
+      const [ist, soll] = await p.evaluate(() => [Chefetage.b.tempo, 1 / Chefetage.ansicht.faktor]); if (ist !== soll) throw new Error(`Tippen ändert das Tempo: ${ist} statt ${soll}`);
+      getippt++;
+    }
   }
-  console.log({ zuege, falsch, gezogen, weitergaben, rueckblicke, laengsteWartezeit: +laengste.toFixed(1) });
+  console.log({ zuege, falsch, getippt, gezogen, weitergaben, rueckblicke, laengsteWartezeit: +laengste.toFixed(1) });
 });

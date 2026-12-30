@@ -1,4 +1,4 @@
-// Misst, ob Namensschilder Karten verdecken, für jede angehobene Handkarte: pw werkzeug/schilder.cjs <breite> <höhe>
+// Misst, ob Namensschilder Karten verdecken (für jede angehobene Handkarte) und ob die Fächer der Gegner gespielte Karten verdecken: pw werkzeug/schilder.cjs <breite> <höhe>
 const { mitBrowser } = require("./browser.cjs"), { stand } = require("./stand.cjs");
 const ich = (l, v) => (S) => S.phase === "spielen" && S.dran === 0 && S.stich.length === v && S.spieler[0].hand.length === l;
 const F = [[3,5,3,1],[4,8,8,2],[5,10,10,1],[6,10,10,5],[5,12,12,3],[4,15,15,2],[3,20,20,2],[3,20,20,0]];
@@ -17,6 +17,9 @@ mitBrowser(async (seite) => {
         for (const [t, s] of schilder) if (ueber(k, s)) aus.add(`Hand/${t}`);
       }
       a.gewaehlt = null;
+      // Fächer der Gegner gegen alle Plätze im Stich, auch die noch leeren
+      const S0 = partie.S, probe = karten[a.hand[0].id], faecher = S0.spieler.flatMap((s, i) => i === partie.blick ? [] : s.hand.slice(0, 6).map((id) => [s.name, kasten(id)]));
+      S0.spieler.forEach((s, i) => { probe.setze({ ...a.stichziel(i), w: 0 }); const k = kasten(a.hand[0].id); for (const [t, f] of faecher) if (ueber(k, { left: f.l, right: f.r, top: f.o, bottom: f.u }, 0)) aus.add(`Fächer ${t}/Stichkarte ${s.name}`); });
       // eigene Karte im Stich
       const S = partie.S, z = a.stichziel(partie.blick), k0 = karten[a.hand[0].id], id = a.hand[0].id; a.hand = []; k0.setze({ ...z, w: 0 }); b.szene.updateMatrixWorld();
       for (const [t, s] of schilder) { if (ueber(kasten(id), s, 4)) aus.add(`eigene Stichkarte/${t}`); for (const x of S.stich) if (ueber(kasten(x.karte), s, 4)) aus.add(`Stichkarte/${t}`); }

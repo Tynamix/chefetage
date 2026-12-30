@@ -13,8 +13,8 @@ import { $, el, zeichen } from "./dom.js";
 const SITZE = {
   2: [[-3.7, -2.3], [3.7, -2.3]],
   3: [[-3.8, -1.5], [0, -4.9], [3.8, -1.5]],
-  4: [[-3.8, -0.6], [-1.5, -4.9], [1.5, -4.9], [3.8, -0.6]],
-  5: [[-3.8, 0], [-3.7, -3.3], [0, -4.9], [3.7, -3.3], [3.8, 0]],
+  4: [[-3.8, -0.6], [-1.5, -5], [1.5, -5], [3.8, -0.6]],
+  5: [[-3.8, 0], [-3.7, -3.3], [0, -5], [3.7, -3.3], [3.8, 0]],
 };
 /** Wo die gespielten Karten liegen, so dass keine eine andere verdeckt. Zuletzt die eigene. */
 const STICH = {
@@ -73,7 +73,7 @@ export class Ansicht {
   sitz(i) {
     const n = this.S.spieler.length, r = (i - this.partie.blick + n) % n;
     if (!r) return ICH;
-    const [x, z] = SITZE[n - 1][r - 1]; return [x, z > 0 ? z - this.eng : z];
+    const [x, z] = SITZE[n - 1][r - 1]; return [x, z > 0 || z < -4 ? z - this.eng : z]; // hinten auch, sonst verdecken die Fächer dort die gespielten Karten
   }
   stichort(i) {
     const n = this.S.spieler.length, r = (i - this.partie.blick + n) % n, [x, z] = STICH[n - 1][(r || n) - 1];
@@ -191,6 +191,7 @@ export class Ansicht {
       }
       if (z < -4 && quer()) { this.platziere(e, [x + (x > 0 ? 2.5 : -2.5), z - 1]); return e; }
       this.platziere(e, ich ? [0, 3.35] : [x, z - 0.62]);
+      if (hinten) e.style.top = `max(${e.style.top}, calc(var(--oben) + var(--leisteh, 3.1rem) + 2.8rem))`; // auf kurzen Schirmen nicht in die Kopfleiste
       if (ich) e.style.top = `${Math.min(parseFloat(e.style.top), this.schildOben)}px`;
       if (ich && knapp) e.classList.add("rechts");
       return e;
@@ -212,7 +213,7 @@ export class Ansicht {
 
   async gib() {
     const { S, partie, b } = this;
-    this.eile = false; b.tempo = 1 / this.faktor;
+    b.tempo = 1 / this.faktor;
     b.raeumeMuenzen(); b.farbig = false; b.stimmung(null); b.fahre(this.tisch, b.ansicht === this.tisch ? 0.5 : 1);
     this.gewaehlt = null; $("plaetze").replaceChildren();
     klang.spiele("geben");
@@ -298,7 +299,7 @@ export class Ansicht {
   // ---------- Fragen an den Menschen ----------
 
   frage(S) {
-    this.eile = false; this.b.tempo = 1 / this.faktor;
+    this.b.tempo = 1 / this.faktor;
     return new Promise((fertig) => {
       this.offen = (x) => { this.offen = null; this.gewaehlt = null; $("frage").hidden = true; this.hinweis(""); this.dimme(); fertig(x); };
       klang.spiele("dran");
@@ -344,13 +345,12 @@ export class Ansicht {
   }
 
   baueEingabe() {
-    const f = this.b.leinwand, amTisch = () => this.partie && !this.inBilanz, an = () => amTisch() && !this.partie.verdeckt;
+    const f = this.b.leinwand, an = () => this.partie && !this.inBilanz && !this.partie.verdeckt;
     const unter = (x, y) => { const k = this.b.finde(x, y, this.hand.map((h) => this.karten[h.id])); return k ? k.id : null; };
     f.addEventListener("pointerdown", (e) => {
-      if (!amTisch() || e.button) return;
-      if (this.partie.verdeckt) { this.spule(); return; }
+      if (!an() || e.button) return;
       const id = unter(e.clientX, e.clientY);
-      if (id === null) { if (!this.offen) this.spule(); else if (this.S.phase === "spielen") this.gewaehlt = null; return; }
+      if (id === null) { if (this.offen && this.S.phase === "spielen") this.gewaehlt = null; return; }
       this.zug = { id, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, war: this.gewaehlt === id, aktiv: false, zeiger: e.pointerId };
       if (this.gewaehlt !== id) klang.spiele("heben");
       this.gewaehlt = id; f.setPointerCapture(e.pointerId);
@@ -382,11 +382,10 @@ export class Ansicht {
 
   // ---------- Warten, Melden ----------
 
-  /** Wartet. Ein Tipp auf den Tisch spult bis zum nächsten eigenen Zug vor. */
+  /** Wartet. Das Tempo kommt nur aus den Einstellungen, Tippen beschleunigt nichts. Nur wer die Partie verlässt, beendet das Warten sofort. */
   pause(s) {
-    return new Promise((f) => { const uhr = setTimeout(() => { this.wecker = null; f(); }, (this.eile ? 0.09 : s * this.faktor) * 1000); this.wecker = () => { clearTimeout(uhr); this.wecker = null; f(); }; });
+    return new Promise((f) => { const uhr = setTimeout(() => { this.wecker = null; f(); }, s * this.faktor * 1000); this.wecker = () => { clearTimeout(uhr); this.wecker = null; f(); }; });
   }
-  spule() { this.eile = true; this.b.tempo = 4; this.wecker?.(); }
   hinweis(t) { const e = $("hinweis"); if (t) e.textContent = t; e.classList.toggle("weg", !t); }
   melde(t, fehler = false) {
     const e = $("meldung"); e.textContent = t; e.className = fehler ? "fehler" : ""; clearTimeout(this.meldeuhr);
@@ -395,7 +394,7 @@ export class Ansicht {
   /** Zettel über der verdeckten Hand. Der Tisch bleibt frei: Was dort liegt, dürfen alle sehen. */
   uebergib(i, verpasst) {
     const S = this.S, { name } = S.spieler[i], l = verpasst ? S.letzter : null;
-    this.eile = false; this.b.tempo = 1 / this.faktor; this.hinweis(""); this.zeigeMuenzen();
+    this.b.tempo = 1 / this.faktor; this.hinweis(""); this.zeigeMuenzen();
     return new Promise((f) => {
       const auf = el("button", { type: "button", class: "haupt", disabled: true, onclick: () => { $("schutz").hidden = true; f(); } }, "Karten aufdecken");
       $("schutz").replaceChildren(el("p", {}, "Handy an ", el("b", {}, name)), auf,
