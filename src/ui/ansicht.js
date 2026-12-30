@@ -167,8 +167,8 @@ export class Ansicht {
     if (!bild.hidden) { bild.ariaLabel = `Trumpfkarte: ${kartenname(S.trumpfKarte)}`; Object.assign(bild.style, kartenbild(S.trumpfKarte), { left: `${RAND}px`, top: `${RAND}px`, width: `${breit}px`, height: `${hoch}px` }); }
     $("trumpf").replaceChildren(mitKarte || art === "" ? "" : zeichen(art), el("span", {}, el("small", {}, "Trumpf"), el("b", {}, text)));
     $("runde").replaceChildren(el("span", {}, el("small", {}, "Runde"), el("b", {}, `${S.runde} von ${S.runden}`)));
-    const summe = S.spieler.reduce((a, s) => a + (s.prognose ?? 0), 0), schon = S.spieler.some((s) => s.prognose !== null);
-    $("angesagt").replaceChildren(el("span", {}, el("small", {}, "Angesagt"), el("b", {}, schon ? `${summe} von ${S.runde}` : "–")));
+    const summe = S.spieler.reduce((a, s) => a + (s.prognose ?? 0), 0);
+    $("angesagt").replaceChildren(el("span", {}, el("small", {}, "Angesagt"), el("b", {}, `${summe} von ${S.runde}`)));
     const w = e.offsetWidth, h = e.offsetHeight; stil.setProperty("--leisteh", `${h}px`);
     const form = (d) => leistenform(d, w, h, mitKarte && !quer() && kr, ku + $("angesagt").offsetHeight), [flaeche, rand] = e.querySelectorAll(":scope > svg > path"), i = RAND + 1;
     flaeche.setAttribute("d", form(0) + (mitKarte ? `M${i} ${i}H${kr - i}V${ku - i}H${i}Z` : "")); rand.setAttribute("d", form(1)); // Loch für die Karte im Flug
@@ -322,9 +322,9 @@ export class Ansicht {
     $("frage").hidden = false;
   }
   fragePrognose() {
-    const S = this.S, nein = verboten(S), summe = S.spieler.reduce((a, s) => a + (s.prognose ?? 0), 0), schon = S.spieler.some((s) => s.prognose !== null), { satz, liste } = this.reihenfolge();
+    const S = this.S, nein = verboten(S), { satz, liste } = this.reihenfolge();
     $("frage").replaceChildren(el("h2", {}, S.runde === 1 ? "Machst du den Stich?" : "Wie viele Stiche?"),
-      el("p", { class: "info" }, el("b", {}, satz), el("span", {}, schon ? `${summe} von ${S.runde} angesagt` : `${S.runde} ${S.runde === 1 ? "Stich" : "Stiche"}`)), liste,
+      el("p", { class: "info" }, satz), liste,
       el("div", { class: S.runde > 11 ? "zahlen viele" : "zahlen" }, Array.from({ length: S.runde + 1 }, (_, i) => el("button", { type: "button", disabled: i === nein, title: i === nein ? "Geht nicht, sonst gehen die Prognosen auf" : null, onclick: () => this.offen?.(i) }, String(i)))));
     $("frage").hidden = false;
   }
