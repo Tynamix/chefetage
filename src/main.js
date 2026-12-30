@@ -15,11 +15,12 @@ import { Quaternion, Vector3 } from "./fremd/three.js";
 const schirm = (n) => { document.body.dataset.schirm = n; };
 const FAECHER = [0, 22, 56, 38, 52]; // Karten im Startbild
 
-async function los() {
-  let b;
+/** @param {{bild: string, melde: Function, atme: Function}} laden Adresse des Kartenbilds und Meldungen für den Ladebalken */
+export async function los({ bild, melde, atme }) {
+  let b; await atme();
   try { b = new Buehne($("buehne")); } catch (e) { console.error(e); return schirm("fehler"); }
-  b.passeAn();
-  await Promise.all([b.lade(), document.fonts.load("60px Shrikhand"), document.fonts.load("600 16px Jost")]);
+  b.passeAn(); melde("buehne"); await atme();
+  await Promise.all([b.lade(bild), document.fonts.load("60px Shrikhand"), document.fonts.load("600 16px Jost")]);
   const karten = Array.from({ length: 60 }, (_, id) => b.karte(id)); karten.forEach((k) => k.verstecke());
   const ansicht = new Ansicht(b, karten), denker = new Denker(), e = ladeEinstellungen();
   let partie = null, letzte = null;
@@ -59,9 +60,12 @@ async function los() {
 
   let uhr;
   addEventListener("resize", () => { clearTimeout(uhr); uhr = setTimeout(() => { b.passeAn(); ansicht.passeAn(); }, 60); });
-  start.zeige(); schirm("start"); b.fahre("start", 0); b.stelleKamera(); b.starte();
+  melde("karten", 0.5); await atme();
+  // Einmal unsichtbar zeichnen: Das dauert beim ersten Mal und gehört noch zum Laden
+  start.zeige(); b.fahre("start", 0); b.stelleKamera(); karten[0].zeige(); b.renderer.render(b.szene, b.kamera);
+  melde("karten"); await atme();
+  schirm("start"); b.starte();
   // Seite neu geladen: zurück in den Raum
   if (server() && netz.einladung && netz.einladung === netz.gemerkt?.code) netz.trittBei(netz.einladung);
   window.Chefetage = { b, ansicht, karten, start, zumStart, netz, get partie() { return netz.partie || partie; } }; // zum Testen in der Konsole
 }
-los();

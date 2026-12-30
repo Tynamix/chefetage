@@ -46,7 +46,7 @@ export class Buehne {
     this.glanz = new PointLight("#ffc23d", 0, 14, 1.4); this.glanz.position.set(0, 2.4, -0.7); s.add(this.glanz);
   }
 
-  async lade() { this.papier = papier(await ladeKartenbild(this.renderer)); }
+  async lade(adresse) { this.papier = papier(await ladeKartenbild(this.renderer, adresse)); }
   karte(id) { const k = new Karte(id, this.papier); this.karten.push(k); this.szene.add(k.g); return k; }
 
   passeAn() {

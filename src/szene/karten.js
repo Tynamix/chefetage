@@ -5,11 +5,12 @@ export const KARTENHOEHE = 1.5;
 export const RUECKSEITE = 60;
 const SPALTEN = 10, ZEILEN = 7, NX = 12, NY = 3; // Raster wie in werkzeug/karten-atlas.html
 
-const BILD = new URL("../../assets/karten.webp", import.meta.url).href;
+let BILD = ""; // schon geladen, siehe laden.js
 /** Dasselbe Bild für die flache Anzeige in einem Dialog */
 export const kartenbild = (id) => ({ backgroundImage: `url("${BILD}")`, backgroundSize: `${SPALTEN * 100}% ${ZEILEN * 100}%`, backgroundPosition: `${(id % SPALTEN) / (SPALTEN - 1) * 100}% ${Math.floor(id / SPALTEN) / (ZEILEN - 1) * 100}%` });
 
-export async function ladeKartenbild(renderer) {
+export async function ladeKartenbild(renderer, adresse) {
+  BILD = adresse;
   const t = await new TextureLoader().loadAsync(BILD);
   t.colorSpace = SRGBColorSpace; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   renderer.initTexture(t);
