@@ -18,6 +18,7 @@ Stichspiel mit Prognosen (Regeln wie bei Wizard) in einem Büro der 60er Jahre, 
 ## Prüfen
 
 - `npm test`: Regeln und Computer-Gegner
+- `pw werkzeug/bilanz.cjs [bild.png]`: sind auf allen Bildschirmgrößen alle Säulen der Bilanz ganz zu sehen?
 - `pw werkzeug/durchspielen.cjs [spieler] [menschen] [kurz|mittel|voll]`: ganze Partie im Browser mit echten Tipps
 - `node werkzeug/netztest.cjs`: Partien übers Netz gegen den echten Server, ohne Anzeige. Braucht `wrangler` in einem eigenen Ordner, siehe `werkzeug/server.cjs`
 - `pw werkzeug/netzspiel.cjs [menschen] [computer] [kurz|mittel|voll] [bild.png]`: mehrere Handys im Browser übers Netz

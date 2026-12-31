@@ -5,13 +5,15 @@ import { Raum } from "./raum.js";
 import { ABTEILUNGSTON, chrom, lack, TON } from "./stoffe.js";
 
 const V = (x, y, z) => new Vector3(x, y, z);
+const SAEULE = 3.15; // höchste Säule der Bilanz
 /** Blickrichtungen: Ort, Ziel. `breite` ist, was am Zielpunkt mindestens ins Bild passen muss. */
 export const BLICK = {
   start: { ort: V(0, 5.6, 15), ziel: V(-0.6, -2.6, -8), breite: 13.2 },
   tisch: { ort: V(0, 20, 4), ziel: V(0, 0, -0.6), breite: 9 },
   tischquer: { ort: V(0, 27, 5.6), ziel: V(0, 0, -0.1), breite: 9 },
-  bilanz: { ort: V(0, 6.6, 12), ziel: V(0, -1.9, -0.4), breite: 8 },
-  bilanzquer: { ort: V(0, 5.2, 13), ziel: V(0, 1.5, -0.6), breite: 15.5 },
+  // Breite und Lage im Bild kommen hier von `rahme`
+  bilanz: { ort: V(0, 9.6, 11.6), ziel: V(0, SAEULE / 2, -0.6), breite: 8 },
+  bilanzquer: { ort: V(0, 5.2, 13), ziel: V(0, SAEULE / 2, -0.6), breite: 15.5 },
 };
 const sanft = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 
@@ -27,7 +29,7 @@ export class Buehne {
     this.kamera = new PerspectiveCamera(36, 1, 0.5, 90);
     this.raum = new Raum(); this.szene.add(this.raum.g);
     this.baueLicht();
-    this.karten = []; this.funken = []; this.tempo = 1; this.muenzen = []; this.balken = []; this.zeit = 0; this.guete = 1; this.versatz = this.versatzZiel = 0;
+    this.karten = []; this.funken = []; this.tempo = 1; this.muenzen = []; this.balken = []; this.zeit = 0; this.guete = 1; this.versatz = new Vector2(); this.versatzZiel = new Vector2();
     this.wandton = this.raum.wand.color.clone(); this.wandziel = this.wandton.clone();
     this.blick = { ort: BLICK.start.ort.clone(), ziel: BLICK.start.ziel.clone(), breite: BLICK.start.breite };
     this.baueFunkenbild();
@@ -63,8 +65,16 @@ export class Buehne {
     const noetig = breite / (2 * Math.tan(k.fov * Math.PI / 360) * k.aspect);
     k.position.copy(ziel).addScaledVector(weg.normalize(), Math.max(l * 0.82, noetig));
     if (!this.ruhig) { k.position.x += Math.sin(this.zeit * 0.23) * 0.16; k.position.y += Math.sin(this.zeit * 0.31) * 0.08; }
-    if (this.versatz) k.setViewOffset(innerWidth, innerHeight, this.versatz, 0, innerWidth, innerHeight); else if (k.view) k.clearViewOffset();
+    if (this.versatz.x || this.versatz.y) k.setViewOffset(innerWidth, innerHeight, this.versatz.x, this.versatz.y, innerWidth, innerHeight); else if (k.view) k.clearViewOffset();
     k.lookAt(ziel); k.updateProjectionMatrix(); k.updateMatrixWorld();
+  }
+  /** Säulen der Bilanz ganz ins freie Rechteck (Bildpunkte): Blick so weit, dass sie hineinpassen, und das Bild dorthin verschoben */
+  rahme(name, { links, oben, rechts, unten }, dauer) {
+    const { ort, ziel } = BLICK[name], weg = ort.clone().sub(ziel).normalize(), b = rechts - links, h = unten - oben;
+    const breit = Math.max(3, this.balken.length) * this.balkenabstand, hoch = SAEULE * Math.hypot(weg.x, weg.z) + 0.95 * weg.y; // so hoch wirken sie aus diesem Winkel
+    BLICK[name].breite = 1.14 * innerWidth * Math.max(breit / b, hoch / h); // etwas Luft: Was näher an der Kamera steht, wirkt größer
+    this.fahre(name, dauer);
+    this.versatzZiel.set((innerWidth - links - rechts) / 2, (innerHeight - oben - unten) / 2);
   }
   setzeBlick(name) { const z = BLICK[name]; Object.assign(this.blick, { ort: z.ort.clone(), ziel: z.ziel.clone(), breite: z.breite }); }
   fahre(name, dauer = 1.5) {
@@ -122,9 +132,9 @@ export class Buehne {
   /** Säulen der Bilanz: [{ anteil 0..1, spitze }] */
   zeigeBalken(werte) {
     this.raeumeBalken();
-    const n = werte.length, abstand = Math.min(1.45, 7 / n);
+    const n = werte.length, abstand = this.balkenabstand = Math.min(1.45, 7 / n);
     return werte.map((w, i) => {
-      const g = new Group(), h = 0.25 + w.anteil * 2.9, x = (i - (n - 1) / 2) * abstand;
+      const g = new Group(), h = 0.25 + w.anteil * (SAEULE - 0.25), x = (i - (n - 1) / 2) * abstand;
       const s = new Mesh(new RoundedBoxGeometry(abstand * 0.66, 1, 0.95, 3, 0.07), w.spitze ? lack(TON.senf) : lack(w.minus ? "#7d3a2a" : TON.creme));
       s.position.y = 0.5; s.castShadow = s.receiveShadow = true; g.add(s); g.position.set(x, 0, -0.6); g.scale.y = 0.001; this.szene.add(g);
       this.balken.push({ g, h, t: this.ruhig ? 9 : -i * 0.09 });
@@ -148,7 +158,7 @@ export class Buehne {
       this.blick.ort.lerpVectors(f.von.ort, f.z.ort, u); this.blick.ziel.lerpVectors(f.von.ziel, f.z.ziel, u); this.blick.breite = f.von.breite + (f.z.breite - f.von.breite) * u;
       if (f.t >= 1) this.fahrt = null;
     }
-    this.versatz += (this.versatzZiel - this.versatz) * (this.ruhig ? 1 : 1 - Math.exp(-dt * 7)); if (Math.abs(this.versatz - this.versatzZiel) < 0.5) this.versatz = this.versatzZiel;
+    this.versatz.lerp(this.versatzZiel, this.ruhig ? 1 : 1 - Math.exp(-dt * 7)); if (this.versatz.distanceTo(this.versatzZiel) < 0.5) this.versatz.copy(this.versatzZiel);
     this.stelleKamera();
     this.raum.schritt(dt);
     this.raum.wand.color.lerp(this.wandziel, 1 - Math.exp(-dt * 6));
