@@ -5,7 +5,7 @@ import { gefordert, gewinner } from "../regeln/stich.js";
 import { flach, kartenbild } from "../szene/karten.js";
 import { Quaternion, V } from "../szene/buehne.js";
 import { ABTEILUNGSTON, TON } from "../szene/stoffe.js";
-import { Vector3 } from "../fremd/three.js";
+import { Vector2, Vector3 } from "../fremd/three.js";
 import * as klang from "../klang.js";
 import { letzterStich } from "./dialoge.js";
 import { $, el, zeichen } from "./dom.js";
@@ -204,7 +204,7 @@ export class Ansicht {
   /** Punkt auf dem Tisch in der Spielansicht, auch wenn die Kamera noch unterwegs ist */
   tischpunkt(x, z) { return this.inTischsicht((b) => b.zuPixel(V(x, 0, z))); }
   inTischsicht(tu) {
-    const b = this.b, alt = { ...b.blick }, { ruhig, versatz } = b; b.ruhig = true; b.versatz = 0; b.setzeBlick(this.tisch); b.stelleKamera();
+    const b = this.b, alt = { ...b.blick }, { ruhig, versatz } = b; b.ruhig = true; b.versatz = new Vector2(); b.setzeBlick(this.tisch); b.stelleKamera();
     const p = tu(b);
     Object.assign(b.blick, alt); b.ruhig = ruhig; b.versatz = versatz; b.stelleKamera(); return p;
   }
@@ -411,7 +411,7 @@ export class Ansicht {
     const { S, b } = this, runde = S.verlauf.at(-1), liste = rangliste(S), hoch = Math.max(...liste.map((x) => x.punkte)), tief = Math.min(0, ...liste.map((x) => x.punkte));
     this.inBilanz = true; this.hand = []; this.karten.forEach((k) => { k.verstecke(); k.ziel = null; }); b.stapel(...this.stapelort, 0);
     b.raeumeMuenzen(); $("plaetze").replaceChildren(); this.hinweis(""); $("meldung").classList.add("weg");
-    b.tempo = 1; b.fahre(quer() ? "bilanzquer" : "bilanz", 0.7); klang.spiele(ende ? "sieg" : "bilanz");
+    b.tempo = 1; klang.spiele(ende ? "sieg" : "bilanz");
     const orte = b.zeigeBalken(S.spieler.map((s) => ({ anteil: hoch === tief ? 0 : (s.punkte - tief) / (hoch - tief), spitze: s.punkte === hoch, minus: s.punkte < 0 })));
     this.marken = orte.map((p, i) => { const e = el("div", { class: "marke" }, el("b", {}, String(S.spieler[i].punkte)), this.nenne(i)); return { e, p: p.clone().setY(p.y + 0.1) }; });
     $("marken").replaceChildren(...this.marken.map((m) => m.e));
@@ -425,16 +425,19 @@ export class Ansicht {
           el("tbody", {}, liste.map(({ i, platz, punkte }) => { const r = runde[i]; return el("tr", { class: r.plus > 0 ? "gut" : "" }, el("th", { scope: "row" }, `${platz}. ${this.nenne(i)}`), el("td", {}, String(r.prognose)), el("td", {}, String(r.stiche)), el("td", { class: "plus" }, (r.plus > 0 ? "+" : "") + r.plus), el("td", {}, el("b", {}, String(punkte)))); }))),
         ende ? el("div", { class: "knoepfe" }, el("button", { type: "button", onclick: () => zu("menue") }, "Zum Start"), el("button", { type: "button", class: "haupt", onclick: () => zu("nochmal") }, "Noch mal"))
           : el("div", { class: "knoepfe eins" }, el("button", { type: "button", class: "haupt", onclick: () => (beiWeiter ? beiWeiter() : zu("weiter")) }, `Weiter zu Runde ${S.runde + 1}`)));
-      $("bilanz").hidden = false; this.passeBilanzAn();
+      $("bilanz").hidden = false; this.passeBilanzAn(0.7);
     });
   }
   warteAuf(namen) {
     const k = $("bilanz").querySelector(".haupt"); if (!k) return;
     k.disabled = true; k.textContent = !namen.length ? "Moment …" : namen.length < 3 ? `Warte auf ${namen.join(" und ")}` : `Warte auf ${namen.length} andere`;
   }
-  /** Im Querformat steht die Tabelle rechts, also rücken die Säulen nach links */
-  passeBilanzAn() { const n = quer() ? "bilanzquer" : "bilanz"; if (this.b.ansicht !== n) this.b.fahre(n, 0.4); this.b.versatzZiel = quer() ? $("bilanz").offsetWidth / 2 : 0; }
-  raeumeBilanz() { this.b.versatzZiel = 0; this.inBilanz = false; this.marken = []; $("marken").replaceChildren(); this.b.raeumeBalken(); }
+  /** Die Säulen bekommen den Platz, den die Tabelle frei lässt: hochkant darüber, quer links daneben */
+  passeBilanzAn(dauer = 0.4) {
+    const z = $("bilanz"), q = quer(), schild = Math.max(...this.marken.map((m) => m.e.offsetHeight)) + 14, sicher = parseFloat(getComputedStyle($("leiste")).top) || 0;
+    this.b.rahme(q ? "bilanzquer" : "bilanz", { links: 0, oben: schild + sicher, rechts: innerWidth - (q ? z.offsetWidth : 0), unten: innerHeight - (q ? 0 : z.offsetHeight) }, dauer);
+  }
+  raeumeBilanz() { this.b.versatzZiel.set(0, 0); this.inBilanz = false; this.marken = []; $("marken").replaceChildren(); this.b.raeumeBalken(); }
 
   /** Partie verlassen: alles vom Tisch */
   brichAb() {

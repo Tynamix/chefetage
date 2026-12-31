@@ -1,4 +1,4 @@
-// Misst die Spielstärke der Computer: node werkzeug/turnier.mjs (45 Sekunden)
+// Misst die Spielstärke der Computer: node werkzeug/turnier.mjs (45 Sekunden, kurze Partien zu dritt)
 import * as R from "../src/regeln/spiel.js"; import { denke, sicht } from "../src/ki/gegner.js";
 const sum={leicht:[],mittel:[],schwer:[]}, P=[["leicht","mittel","schwer"],["leicht","schwer","mittel"],["mittel","leicht","schwer"],["mittel","schwer","leicht"],["schwer","leicht","mittel"],["schwer","mittel","leicht"]];
 const t=Date.now(); let treffer={leicht:[0,0],mittel:[0,0],schwer:[0,0]};

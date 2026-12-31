@@ -1,10 +1,20 @@
-// Computer-Gegner: verteilt die unbekannten Karten viele Male zufällig, spielt die Runde im Kopf zu Ende
-// und nimmt, was im Schnitt die meisten Punkte bringt. Er kennt nur, was auch ein Mensch am Platz sehen würde.
+// Computer-Gegner: verteilt die unbekannten Karten viele Male so, wie sie nach allem Gezeigten liegen könnten,
+// spielt die Runde im Kopf zu Ende und nimmt, was im Schnitt die meisten Punkte bringt.
+// Er kennt nur, was auch ein Mensch am Platz sehen würde.
 import { farbe, istChef, istKaffee, wert } from "../regeln/karten.js";
 import { erlaubt, gewinner } from "../regeln/stich.js";
 import { punkteFuer, verboten } from "../regeln/spiel.js";
+import { BIT, FACH, FELDER, Tisch } from "./rechner.js";
 
-export const STAERKEN = { leicht: { proben: 5, patzer: 0.22 }, mittel: { proben: 30, patzer: 0.04 }, schwer: { proben: 130, patzer: 0 } };
+/**
+ * proben: so viele Verteilungen spielt er durch. zutrauen: wie ernst er die Prognosen der anderen nimmt (0: gar nicht).
+ * fehler: so weit (in Punkten) verschätzt er sich bei jeder Möglichkeit. So macht er Fehler, wo es knapp ist, aber keinen Unsinn.
+ */
+export const STAERKEN = {
+  leicht: { proben: 40, zutrauen: 0, fehler: 9 },
+  mittel: { proben: 150, zutrauen: 0.5, fehler: 3 },
+  schwer: { proben: 1200, zutrauen: 1.5, fehler: 0 },
+};
 
 /** Alles, was der Spieler am Zug wissen darf */
 export function sicht(S) {
@@ -16,124 +26,113 @@ export function sicht(S) {
   };
 }
 
-const kraft = (k, trumpf) => (istKaffee(k) ? 100 : istChef(k) ? 0 : wert(k) + (farbe(k) === trumpf ? 20 : 0));
+// An 11000 Prognosen des stärksten Computers angepasst: [Grundwert, Wert der Karte, Anteil verteilter Karten, Spielerzahl, Wert mal Anteil]
+const TRUMPF = [2.01, 3.66, -0.95, -0.61, 0.39], NEBEN = [-4.45, 8.12, -0.92, -1.24, 2.5], OHNE = [-4.97, 10.88, -1.54, -1.09, 2.6];
+/** Wie viele Stiche eine Karte im Schnitt wert ist */
+function kartenwert(k, trumpf, n, runde) {
+  if (istKaffee(k)) return 0.97;
+  if (istChef(k)) return 0;
+  const [a, b, c, d, e] = trumpf === null ? OHNE : farbe(k) === trumpf ? TRUMPF : NEBEN, w = wert(k) / 13, q = n * runde / 60;
+  return 1 / (1 + Math.exp(-(a + b * w + c * q + d * n + e * w * q)));
+}
+/** Grobe Zahl der Stiche, die eine volle Hand wert ist */
+export const schaetze = (hand, trumpf, n) => hand.reduce((a, k) => a + kartenwert(k, trumpf, n, hand.length), 0);
 
-/** Grobe Zahl der Stiche, die eine Hand wert ist */
-export function schaetze(hand, trumpf, n) {
-  const jeFarbe = [0, 0, 0, 0];
-  for (const k of hand) if (k < 52) jeFarbe[farbe(k)]++;
-  let summe = 0;
-  for (const k of hand) {
-    if (istKaffee(k)) summe += 0.97;
-    else if (istChef(k)) continue;
-    else if (farbe(k) === trumpf) summe += Math.min(0.95, 0.28 + wert(k) * 0.052 - n * 0.02);
-    else summe += Math.max(0, Math.pow(wert(k) / 13, 2.6 + n * 0.45) * (trumpf === null ? 0.95 : 0.78) - Math.max(0, jeFarbe[farbe(k)] - 3) * 0.06);
+/** Wer hat welche Karte gelegt? Ergibt sich aus der Reihenfolge und den Regeln. */
+function werLegte(v) {
+  const { n } = v, wer = []; let dran = (v.geber + 1) % n;
+  for (let i = 0; i < v.gelegt.length; i += n) {
+    const stich = v.gelegt.slice(i, i + n);
+    stich.forEach((_, j) => wer.push((dran + j) % n));
+    if (stich.length === n) dran = (dran + gewinner(stich, v.trumpf)) % n;
   }
-  return summe;
+  return wer;
 }
 
-/** Schneller Zug nach Faustregeln, für das Durchspielen im Kopf */
-function faustzug(hand, stich, trumpf, fehlt, spielerZahl) {
-  const zuege = erlaubt(hand, stich);
-  if (zuege.length === 1) return zuege[0];
-  zuege.sort((a, b) => kraft(a, trumpf) - kraft(b, trumpf));
-  if (!stich.length) {
-    if (fehlt > 0) return zuege[zuege.length - 1];
-    return zuege.find((k) => !istChef(k)) ?? zuege[0];
+/** Zieht mögliche Verteilungen der unbekannten Karten. Eine folgt aus der anderen durch Tauschen, wahrscheinliche kommen öfter vor. */
+class Verteiler {
+  constructor(v, zutrauen, zufall) {
+    this.v = v; this.zufall = zufall;
+    const bekannt = new Set([...v.hand, ...v.gelegt]); if (v.trumpfKarte !== null) bekannt.add(v.trumpfKarte);
+    this.frei = []; for (let k = 0; k < 60; k++) if (!bekannt.has(k)) this.frei.push(k);
+    this.werte = this.frei.map((k) => kartenwert(k, v.trumpf, v.n, v.runde));
+    // Was die Hände bisher schon wert waren, dazu die Prognose: Beides zusammen verrät, was noch darin steckt
+    this.soll = v.prognosen.map((p) => p); this.summe = new Float64Array(v.n + 1);
+    werLegte(v).forEach((p, i) => { this.summe[p] += kartenwert(v.gelegt[i], v.trumpf, v.n, v.runde); });
+    this.gewicht = zutrauen / (2 * (0.5 + 0.07 * v.runde));
+    this.beginne();
   }
-  const siegt = (k) => gewinner([...stich, k], trumpf) === stich.length;
-  if (fehlt > 0) {
-    const gut = zuege.filter(siegt);
-    if (!gut.length) return zuege[0];
-    return stich.length === spielerZahl - 1 ? gut[0] : gut[gut.length - 1];
-  }
-  const schlecht = zuege.filter((k) => !siegt(k));
-  return schlecht.length ? schlecht[schlecht.length - 1] : zuege[zuege.length - 1];
-}
-
-/** Verteilt die unbekannten Karten passend zu dem, was die anderen schon gezeigt haben */
-function verteile(v, zufall) {
-  const bekannt = new Set([...v.hand, ...v.gelegt]);
-  if (v.trumpfKarte !== null) bekannt.add(v.trumpfKarte);
-  const frei = [];
-  for (let k = 0; k < 60; k++) if (!bekannt.has(k)) frei.push(k);
-  for (let versuch = 0; ; versuch++) {
-    for (let i = frei.length - 1; i > 0; i--) { const j = Math.floor(zufall() * (i + 1)); [frei[i], frei[j]] = [frei[j], frei[i]]; }
-    const rest = frei.slice(), haende = Array.from({ length: v.n }, () => []);
-    haende[v.ich] = v.hand.slice();
-    let geht = true;
-    // Wer am wenigsten Auswahl hat, bekommt zuerst
-    const folge = v.blank.map((b, i) => [b.filter(Boolean).length, i]).filter(([, i]) => i !== v.ich).sort((a, b) => b[0] - a[0]);
-    for (const [, i] of folge) {
-      for (let j = rest.length - 1; j >= 0 && haende[i].length < v.uebrig[i]; j--) {
-        const f = farbe(rest[j]);
-        if (versuch < 6 && f !== null && v.blank[i][f]) continue;
-        haende[i].push(rest[j]);
-        rest[j] = rest[rest.length - 1]; rest.pop();
+  darf(i, p) { const f = farbe(this.frei[i]); return p === this.v.n || f === null || !this.v.blank[p][f]; }
+  beginne() {
+    const { v, frei, zufall } = this, m = frei.length;
+    const plaetze = v.uebrig.map((u, i) => (i === v.ich ? 0 : u)); plaetze.push(m - plaetze.reduce((a, b) => a + b, 0));
+    // Karten mit den wenigsten möglichen Plätzen zuerst. Geht es nicht auf, noch mal; zur Not ohne Rücksicht auf fehlende Abteilungen.
+    for (let versuch = 0; ; versuch++) {
+      const platz = plaetze.slice(), besitzer = this.besitzer = new Int8Array(m);
+      const folge = frei.map((_, i) => [plaetze.reduce((a, z, p) => a + (z > 0 && this.darf(i, p) ? 1 : 0), 0) + zufall() * 0.9, i]).sort((a, b) => a[0] - b[0]);
+      let geht = true;
+      for (const [, i] of folge) {
+        let summe = 0; for (let p = 0; p <= v.n; p++) if (versuch > 40 || this.darf(i, p)) summe += platz[p];
+        if (!summe) { geht = false; break; }
+        let x = zufall() * summe, p = 0; for (; p <= v.n; p++) { if (versuch <= 40 && !this.darf(i, p)) continue; x -= platz[p]; if (x < 0) break; }
+        besitzer[i] = p; platz[p]--;
       }
-      if (haende[i].length < v.uebrig[i]) geht = false;
+      if (geht) break;
     }
-    if (geht) return haende;
+    this.besitzer.forEach((p, i) => { this.summe[p] += this.werte[i]; });
+    this.tausche(m * 12);
   }
+  abstand(p, d) { const z = this.soll[p]; if (z === null || z === undefined) return 0; const a = this.summe[p] - z, b = a + d; return (b * b - a * a) * this.gewicht; }
+  tausche(mal) {
+    const { besitzer, werte, summe, zufall } = this, m = besitzer.length; if (m < 2) return;
+    for (let t = 0; t < mal; t++) {
+      const i = Math.floor(zufall() * m), j = Math.floor(zufall() * m), p = besitzer[i], q = besitzer[j];
+      if (p === q || !this.darf(i, q) || !this.darf(j, p)) continue;
+      const d = werte[j] - werte[i], kosten = this.abstand(p, d) + this.abstand(q, -d);
+      if (kosten > 0 && zufall() > Math.exp(-kosten)) continue;
+      besitzer[i] = q; besitzer[j] = p; summe[p] += d; summe[q] -= d;
+    }
+  }
+  naechste() { this.tausche(this.frei.length); }
 }
 
-/** Spielt die Runde zu Ende und gibt die Stiche je Spieler zurück */
-function spieleAus(haende, ziele, stiche, stich, dran, trumpf) {
-  const n = haende.length;
-  stiche = stiche.slice();
-  let karten = stich.map((x) => x.karte), wer = stich.map((x) => x.wer);
-  for (;;) {
-    if (karten.length === n) {
-      dran = wer[gewinner(karten, trumpf)];
-      stiche[dran]++;
-      karten = []; wer = [];
-    }
-    const hand = haende[dran];
-    if (!hand.length) return stiche;
-    const k = faustzug(hand, karten, trumpf, ziele[dran] - stiche[dran], n);
-    hand.splice(hand.indexOf(k), 1);
-    karten.push(k); wer.push(dran);
-    dran = (dran + 1) % n;
-  }
-}
-
-export function denkePrognose(v, zufall = Math.random) {
-  const st = STAERKEN[v.staerke], grob = schaetze(v.hand, v.trumpf, v.n);
-  const moeglich = [];
-  for (let z = Math.max(0, Math.floor(grob) - 1); z <= Math.min(v.runde, Math.ceil(grob) + 1); z++) if (z !== v.verboten) moeglich.push(z);
-  if (!moeglich.length) moeglich.push(v.verboten === 0 ? 1 : v.verboten - 1);
-  const wertung = moeglich.map(() => 0);
+/** Spielt jede Möglichkeit in denselben Verteilungen durch und gibt die mittlere Wertung zurück. `setze` stellt den Tisch darauf ein und sagt, wer dran ist. */
+function probiere(v, st, zufall, anzahl, setze, werte) {
+  const { n, ich } = v, vt = new Verteiler(v, st.zutrauen, zufall), tisch = new Tisch(n, v.trumpf), wertung = new Float64Array(anzahl);
+  const h = new Int32Array(n * FELDER), offen = new Tisch(n, v.trumpf);
+  for (const x of v.stich) offen.lege(x.wer, FACH[x.karte], BIT[x.karte]);
   for (let p = 0; p < st.proben; p++) {
-    const haende = verteile(v, zufall);
-    const ziele = v.prognosen.map((x, i) => x ?? Math.round(schaetze(haende[i], v.trumpf, v.n)));
-    moeglich.forEach((z, i) => {
-      ziele[v.ich] = z;
-      const e = spieleAus(haende.map((h) => h.slice()), ziele, v.stiche, [], (v.geber + 1) % v.n, v.trumpf);
-      wertung[i] += punkteFuer(z, e[v.ich]);
-    });
+    if (p) vt.naechste();
+    offen.h.fill(0); offen.rest.fill(0);
+    for (const k of v.hand) offen.gib(ich, FACH[k], BIT[k]);
+    for (let i = 0; i < vt.frei.length; i++) if (vt.besitzer[i] < n) offen.gib(vt.besitzer[i], FACH[vt.frei[i]], BIT[vt.frei[i]]);
+    h.set(offen.h);
+    for (let i = 0; i < anzahl; i++) {
+      tisch.h.set(h); tisch.rest.set(offen.rest);
+      for (let j = 0; j < n; j++) { tisch.stiche[j] = v.stiche[j]; tisch.ziele[j] = v.prognosen[j] ?? Math.round(vt.summe[j]); }
+      tisch.zahl = offen.zahl; tisch.gefordert = offen.gefordert; tisch.wer = offen.wer; tisch.fach = offen.fach; tisch.wert = offen.wert;
+      tisch.spieleAus(setze(tisch, i));
+      wertung[i] += werte(tisch, i);
+    }
   }
-  let zahl = moeglich[wertung.indexOf(Math.max(...wertung))];
-  if (zufall() < st.patzer) { const x = zahl + (zufall() < 0.5 ? 1 : -1); if (x >= 0 && x <= v.runde && x !== v.verboten) zahl = x; }
-  return zahl;
+  return Array.from(wertung, (x) => x / st.proben + (st.fehler ? st.fehler * normal(zufall) : 0));
+}
+const normal = (zufall) => Math.sqrt(-2 * Math.log(1 - zufall())) * Math.cos(2 * Math.PI * zufall());
+const bester = (liste, wertung) => liste[wertung.indexOf(Math.max(...wertung))];
+
+export function denkePrognose(v, zufall = Math.random, st = STAERKEN[v.staerke]) {
+  const grob = schaetze(v.hand, v.trumpf, v.n), moeglich = [];
+  for (let z = Math.max(0, Math.floor(grob) - 2); z <= Math.min(v.runde, Math.ceil(grob) + 2); z++) if (z !== v.verboten) moeglich.push(z);
+  return bester(moeglich, probiere(v, st, zufall, moeglich.length, (t, i) => { t.ziele[v.ich] = moeglich[i]; return (v.geber + 1) % v.n; }, (t, i) => punkteFuer(moeglich[i], t.stiche[v.ich])));
 }
 
-export function denkeKarte(v, zufall = Math.random) {
-  const st = STAERKEN[v.staerke], offen = v.stich.map((x) => x.karte), zuege = erlaubt(v.hand, offen);
+export function denkeKarte(v, zufall = Math.random, st = STAERKEN[v.staerke]) {
+  const zuege = erlaubt(v.hand, v.stich.map((x) => x.karte)).filter((k, i, a) => k < 52 || a.findIndex((x) => FACH[x] === FACH[k]) === i); // Chefs und Kaffeemaschinen sind untereinander gleich
   if (zuege.length === 1) return zuege[0];
-  if (zufall() < st.patzer) return zuege[Math.floor(zufall() * zuege.length)];
-  const wertung = zuege.map(() => 0);
-  for (let p = 0; p < st.proben; p++) {
-    const haende = verteile(v, zufall);
-    zuege.forEach((k, i) => {
-      const h = haende.map((x) => x.slice());
-      h[v.ich].splice(h[v.ich].indexOf(k), 1);
-      const e = spieleAus(h, v.prognosen, v.stiche, [...v.stich, { wer: v.ich, karte: k }], (v.ich + 1) % v.n, v.trumpf);
-      const punkte = e.map((s, j) => punkteFuer(v.prognosen[j], s));
-      const andere = (punkte.reduce((a, b) => a + b, 0) - punkte[v.ich]) / (v.n - 1);
-      wertung[i] += punkte[v.ich] - andere * 0.25;
-    });
-  }
-  return zuege[wertung.indexOf(Math.max(...wertung))];
+  const { ich, n } = v;
+  return bester(zuege, probiere(v, st, zufall, zuege.length,
+    (t, i) => { const f = FACH[zuege[i]], w = BIT[zuege[i]]; t.nimm(ich, f, w); t.lege(ich, f, w); return (ich + 1) % n; },
+    (t) => { let andere = 0; for (let j = 0; j < n; j++) if (j !== ich) andere += punkteFuer(v.prognosen[j], t.stiche[j]); return punkteFuer(v.prognosen[ich], t.stiche[ich]) - andere / (n - 1) * 0.25; }));
 }
 
 /** Trumpf, der die eigene Hand am stärksten macht */
@@ -142,12 +141,9 @@ export function denkeTrumpf(v) {
   return w.indexOf(Math.max(...w));
 }
 
-export const denke = (v, zufall = Math.random) => (v.phase === "trumpf" ? denkeTrumpf(v) : v.phase === "prognose" ? denkePrognose(v, zufall) : denkeKarte(v, zufall));
+const zug = (v, zufall, st) => (v.phase === "trumpf" ? denkeTrumpf(v) : v.phase === "prognose" ? denkePrognose(v, zufall, st) : denkeKarte(v, zufall, st));
+export const denke = (v, zufall = Math.random) => zug(v, zufall);
 
-/** Zug nach Faustregeln, fast ohne Rechenzeit: springt auf dem Server ein, wenn kein Handy rechnen kann */
-export function schnell(v) {
-  if (v.phase === "trumpf") return denkeTrumpf(v);
-  if (v.phase === "spielen") return faustzug(v.hand, v.stich.map((x) => x.karte), v.trumpf, v.prognosen[v.ich] - v.stiche[v.ich], v.n);
-  const z = Math.min(v.runde, Math.round(schaetze(v.hand, v.trumpf, v.n)));
-  return z !== v.verboten ? z : z > 0 ? z - 1 : 1;
-}
+/** Kommt mit ganz wenig Rechenzeit aus: springt auf dem Server ein, wenn kein Handy rechnen kann */
+const NOTFALL = { proben: 25, zutrauen: 1, fehler: 0 };
+export const schnell = (v, zufall = Math.random) => zug(v, zufall, NOTFALL);
