@@ -3,6 +3,8 @@
 import { suit, isBoss, isCoffee, rank } from "../rules/cards.js";
 
 export const BOSS = 4, COFFEE = 5, SLOTS = 6;
+/** Habits that refine the rules of thumb, as bits: lead a worthless card instead of burning high ones, save coffee machines for later, only go for tricks that will hold */
+export const LEAD_LOW = 1, SAVE_COFFEE = 2, ONLY_SAFE = 4;
 /** Slot and rank (0 to 12) of every card */
 export const SLOT = Int8Array.from({ length: 60 }, (_, k) => (isCoffee(k) ? COFFEE : isBoss(k) ? BOSS : suit(k)));
 export const BIT = Int8Array.from({ length: 60 }, (_, k) => (k < 52 ? rank(k) - 1 : 0));
@@ -13,7 +15,7 @@ const countBits = (m) => { let n = 0; for (; m; m &= m - 1) n++; return n; };
 export class Table {
   constructor(n, trump) {
     this.n = n; this.trump = trump ?? -1;
-    this.h = new Int32Array(n * SLOTS); this.targets = new Int8Array(n); this.tricks = new Int8Array(n); this.rest = new Int8Array(n);
+    this.h = new Int32Array(n * SLOTS); this.targets = new Int8Array(n); this.tricks = new Int8Array(n); this.rest = new Int8Array(n); this.habits = new Int8Array(n);
     this.resetTrick();
   }
   /** New trick */
@@ -65,6 +67,7 @@ export class Table {
       }
       if (best >= 0) return best;
       if (h[o + COFFEE] && h[o + COFFEE] >= needed && this.rest[p] <= needed + 1) return COFFEE << 4;
+      if (this.habits[p] & LEAD_LOW && this.rest[p] > needed) { const z = this.worthlessLead(p); if (z >= 0) return z; }
       // Otherwise draw trump if there is plenty of it, or the card with the fewest higher ones
       let fewest = 99;
       for (let f = 0; f < 4; f++) {
@@ -86,9 +89,20 @@ export class Table {
     return best >= 0 ? best : (h[o + BOSS] ? BOSS : COFFEE) << 4;
   }
 
+  /** Lowest card of a short side suit in which the others hold plenty of higher ones, -1 if there is none */
+  worthlessLead(p) {
+    const { h } = this, o = p * SLOTS; let best = -1, most = 0;
+    for (let f = 0; f < 4; f++) {
+      const m = h[o + f]; if (!m || f === this.trump) continue;
+      const w = lowest(m), g = countBits(this.othersHolding(p, f) & aboveMask(w)) - countBits(m) * 0.3;
+      if (g > most) { most = g; best = f << 4 | w; }
+    }
+    return best;
+  }
+
   /** Rule of thumb for all further cards */
   follow(p) {
-    const { h, trump } = this, o = p * SLOTS, needed = this.targets[p] - this.tricks[p], isLast = this.count === this.n - 1;
+    const { h, trump } = this, o = p * SLOTS, needed = this.targets[p] - this.tricks[p], isLast = this.count === this.n - 1, habits = this.habits[p];
     const g = this.requiredSuit, must = g >= 0 && g < 4 && h[o + g] !== 0, from = must ? g : 0, to = must ? g : 3;
     if (needed > 0 && this.slot !== COFFEE) {
       // What would do it? In last position the lowest one suffices, before that it has to be likely to hold.
@@ -102,7 +116,7 @@ export class Table {
         else {
           const a = this.othersHolding(p, f); w = highest(m);
           const above = countBits(a & aboveMask(w));
-          if (above > 2 && needed < this.rest[p]) continue;
+          if (above > (habits & ONLY_SAFE ? 0 : 2) && needed < this.rest[p]) continue;
           if (f === trump && f !== g) w = lowest(m);
           else if (!above) { while (m & (1 << (w - 1)) && w > 0) w--; } // the lowest one of a sequence
           k = above * 20 + (f === trump ? 13 : 0) + w;
@@ -110,7 +124,8 @@ export class Table {
         if (k < price) { price = k; best = f << 4 | w; }
       }
       if (best >= 0) return best;
-      if (h[o + COFFEE] && (h[o + COFFEE] + 1 >= this.rest[p] || needed >= h[o + COFFEE] + 1 || isLast)) return COFFEE << 4;
+      const coffees = h[o + COFFEE], rest = this.rest[p];
+      if (coffees && (coffees + 1 >= rest || (habits & SAVE_COFFEE ? needed + 1 >= rest : needed > coffees || isLast))) return COFFEE << 4;
     }
     if (needed > 0) {
       // Give up the trick: get rid of the most worthless card

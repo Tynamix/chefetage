@@ -88,3 +88,15 @@ test("The computer knows who is winning the current trick", () => {
   };
   for (let i = 1; i <= 20; i++) assert.equal(think(v, seededRandom(i)), card(0, 5));
 });
+test("No computer throws a coffee machine after another one while it still needs tricks", () => {
+  // Hands from real games, last to play on 5, 13 and a coffee machine. 0 of 5 tricks so far.
+  const hands = [[1, [1, 2, 4, 8, 11, 18, 19, 21, 27, 28, 33, 35, 57]], [3, [2, 3, 10, 13, 28, 31, 38, 40, 44, 47, 48, 57]], [2, [6, 9, 13, 19, 24, 29, 36, 39, 45, 47, 50, 57]]];
+  for (const [suit, hand] of hands) for (const level of ["easy", "medium", "hard"]) for (const ai of [think, thinkFast]) for (let i = 1; i <= 5; i++) {
+    const trick = [suit * 13 + 4, suit * 13 + 12, 56], rest = hand.length - 1;
+    const v = {
+      me: 3, n: 4, dealer: 3, round: hand.length, phase: "play", trump: suit, trumpCard: suit * 13 + 11, hand, level, trick: trick.map((card, player) => ({ player, card })), played: trick,
+      voids: [0, 1, 2, 3].map(() => [false, false, false, false]), bids: [2, 3, 3, 5], tricks: [0, 0, 0, 0], cardsLeft: [rest, rest, rest, rest + 1], forbiddenBid: null,
+    };
+    assert.notEqual(ai(v, seededRandom(i)), 57);
+  }
+});

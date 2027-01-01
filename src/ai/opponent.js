@@ -12,9 +12,14 @@ import { BIT, SLOT, SLOTS, Table } from "./simulator.js";
  */
 export const LEVELS = {
   easy: { samples: 40, trust: 0, noise: 9 },
-  medium: { samples: 150, trust: 0.5, noise: 3 },
-  hard: { samples: 1200, trust: 1.5, noise: 0 },
+  medium: { samples: 100, trust: 0.5, noise: 3 },
+  hard: { samples: 300, trust: 1.5, noise: 0 },
 };
+/**
+ * Ways to play the rest of the round, every combination of habits. Each option is tried with all of them and judged by the best:
+ * with a single one, a coffee machine looked worthless whenever that one would have played it at a bad moment.
+ */
+const PLANS = 8;
 
 /** Everything the player on turn may know */
 export function observe(S) {
@@ -96,9 +101,9 @@ class HandSampler {
   reshuffle() { this.swap(this.unseen.length); }
 }
 
-/** Plays every option through the same deals and returns the mean result. `setUp` prepares the table for it and says whose turn it is. */
+/** Plays every option with every plan through the same deals and returns the mean result of the best plan. `setUp` prepares the table for it and says whose turn it is. */
 function simulate(v, st, random, count, setUp, evaluate) {
-  const { n, me } = v, sampler = new HandSampler(v, st.trust, random), table = new Table(n, v.trump), totals = new Float64Array(count);
+  const { n, me } = v, sampler = new HandSampler(v, st.trust, random), table = new Table(n, v.trump), totals = new Float64Array(count * PLANS);
   const h = new Int32Array(n * SLOTS), base = new Table(n, v.trump);
   for (const x of v.trick) base.place(x.player, SLOT[x.card], BIT[x.card]);
   for (let p = 0; p < st.samples; p++) {
@@ -107,15 +112,16 @@ function simulate(v, st, random, count, setUp, evaluate) {
     for (const k of v.hand) base.give(me, SLOT[k], BIT[k]);
     for (let i = 0; i < sampler.unseen.length; i++) if (sampler.owner[i] < n) base.give(sampler.owner[i], SLOT[sampler.unseen[i]], BIT[sampler.unseen[i]]);
     h.set(base.h);
-    for (let i = 0; i < count; i++) {
-      table.h.set(h); table.rest.set(base.rest);
+    for (let t = 0; t < totals.length; t++) {
+      const i = Math.floor(t / PLANS);
+      table.h.set(h); table.rest.set(base.rest); table.habits[me] = t % PLANS;
       for (let j = 0; j < n; j++) { table.tricks[j] = v.tricks[j]; table.targets[j] = v.bids[j] ?? Math.round(sampler.sum[j]); }
       table.count = base.count; table.requiredSuit = base.requiredSuit; table.leader = base.leader; table.slot = base.slot; table.rank = base.rank;
       table.playOut(setUp(table, i));
-      totals[i] += evaluate(table, i);
+      totals[t] += evaluate(table, i);
     }
   }
-  return Array.from(totals, (x) => x / st.samples + (st.noise ? st.noise * normal(random) : 0));
+  return Array.from({ length: count }, (_, i) => Math.max(...totals.subarray(i * PLANS, (i + 1) * PLANS)) / st.samples + (st.noise ? st.noise * normal(random) : 0));
 }
 const normal = (random) => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
 const pickBest = (list, totals) => list[totals.indexOf(Math.max(...totals))];
@@ -126,8 +132,15 @@ export function thinkBid(v, random = Math.random, st = LEVELS[v.level]) {
   return pickBest(possible, simulate(v, st, random, possible.length, (t, i) => { t.targets[v.me] = possible[i]; return (v.dealer + 1) % v.n; }, (t, i) => scoreFor(possible[i], t.tricks[v.me])));
 }
 
+/** A second coffee machine never wins the trick. Throwing one in only makes sense if the other cards are enough for the bid. */
+function wouldWasteCoffee(v) {
+  const needed = v.bids[v.me] - v.tricks[v.me], coffee = v.hand.find(isCoffee);
+  return needed > 0 && coffee !== undefined && v.trick.some((x) => isCoffee(x.card)) && estimate(v.hand.filter((k) => k !== coffee), v.trump, v.n) < needed;
+}
+
 export function thinkCard(v, random = Math.random, st = LEVELS[v.level]) {
-  const moves = legalCards(v.hand, v.trick.map((x) => x.card)).filter((k, i, a) => k < 52 || a.findIndex((x) => SLOT[x] === SLOT[k]) === i); // bosses are all equal, and so are coffee machines
+  let moves = legalCards(v.hand, v.trick.map((x) => x.card)).filter((k, i, a) => k < 52 || a.findIndex((x) => SLOT[x] === SLOT[k]) === i); // bosses are all equal, and so are coffee machines
+  if (moves.length > 1 && wouldWasteCoffee(v)) moves = moves.filter((k) => !isCoffee(k));
   if (moves.length === 1) return moves[0];
   const { me, n } = v;
   return pickBest(moves, simulate(v, st, random, moves.length,
