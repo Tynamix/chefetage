@@ -1,97 +1,97 @@
-// Vermittlung für das Internetspiel auf Cloudflare. Je Raum läuft ein eigenes kleines Programm (Durable Object),
-// das schläft, solange niemand etwas tut. Die Spielregeln stehen in raum.js und src/regeln.
+// Relay for the online game on Cloudflare. Every room runs its own small program (Durable Object)
+// that sleeps as long as nobody does anything. The game rules live in room.js and src/rules.
 import { DurableObject } from "cloudflare:workers";
-import { neuerRaum, Raum } from "./raum.js";
+import { newRoom, Room } from "./room.js";
 
-const BUCHSTABEN = "ABCDEFGHJKLMNPRSTUVWXYZ", CODE = /^[A-Z]{5}$/; // ohne I, O und Q: zu leicht zu verwechseln
-const STUMM = 50000; // so lange ohne Lebenszeichen, dann gilt die Verbindung als tot. Handys melden sich alle 15 Sekunden.
-const zufall = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
-const neuerCode = () => Array.from({ length: 5 }, () => BUCHSTABEN[Math.floor(zufall() * BUCHSTABEN.length)]).join("");
+const LETTERS = "ABCDEFGHJKLMNPRSTUVWXYZ", CODE = /^[A-Z]{5}$/; // without I, O and Q: too easy to mix up
+const SILENCE_LIMIT = 50000; // this long without a sign of life and the connection counts as dead. Phones check in every 15 seconds.
+const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+const newCode = () => Array.from({ length: 5 }, () => LETTERS[Math.floor(random() * LETTERS.length)]).join("");
 
 export default {
-  /** /neu eröffnet einen Raum, /raum/ABCDE betritt ihn. Beides direkt als WebSocket. */
-  async fetch(anfrage, env) {
-    const pfad = new URL(anfrage.url).pathname;
-    if (anfrage.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response(pfad === "/" ? "Chefetage: Der Server läuft." : "Nicht gefunden", { status: pfad === "/" ? 200 : 404 });
-    if (!env.ERLAUBT.split(" ").includes(anfrage.headers.get("Origin"))) return new Response("Diese Seite darf den Server nicht benutzen.", { status: 403 });
-    const raum = (code) => env.RAUM.get(env.RAUM.idFromName(code), { locationHint: "weur" });
-    if (pfad === "/neu") {
-      for (let i = 0; i < 5; i++) { const code = neuerCode(), r = raum(code); if (await r.eroeffne(code)) return r.fetch(anfrage); }
-      return new Response("Kein freier Raum", { status: 503 });
+  /** /new opens a room, /room/ABCDE enters it. Both directly as a WebSocket. */
+  async fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response(path === "/" ? "Chefetage: the server is running." : "Not found", { status: path === "/" ? 200 : 404 });
+    if (!env.ALLOWED_ORIGINS.split(" ").includes(request.headers.get("Origin"))) return new Response("This site may not use the server.", { status: 403 });
+    const room = (code) => env.ROOM.get(env.ROOM.idFromName(code), { locationHint: "weur" });
+    if (path === "/new") {
+      for (let i = 0; i < 5; i++) { const code = newCode(), r = room(code); if (await r.openRoom(code)) return r.fetch(request); }
+      return new Response("No free room", { status: 503 });
     }
-    const code = pfad.match(/^\/raum\/([A-Za-z]{5})$/)?.[1].toUpperCase();
-    return code && CODE.test(code) ? raum(code).fetch(anfrage) : new Response("Nicht gefunden", { status: 404 });
+    const code = path.match(/^\/room\/([A-Za-z]{5})$/)?.[1].toUpperCase();
+    return code && CODE.test(code) ? room(code).fetch(request) : new Response("Not found", { status: 404 });
   },
 };
 
-export class Spielraum extends DurableObject {
+export class GameRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong")); // weckt den Raum nicht auf
-    const d = ctx.storage.kv.get("raum"); this.raum = d ? this.belebe(d) : null;
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong")); // does not wake up the room
+    const d = ctx.storage.kv.get("room"); this.room = d ? this.revive(d) : null;
   }
-  belebe(d) { return new Raum(d, { zufall, sende: (id, m) => { const t = JSON.stringify(m); for (const ws of this.leitungen(id)) this.schicke(ws, t); } }); }
-  leitungen(id) { return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN && ws.deserializeAttachment()?.id === id); }
-  schicke(ws, t) { try { ws.send(t); } catch { /* gerade zugegangen, das meldet webSocketClose */ } }
-  schliesse(ws, code, grund) { ws.serializeAttachment(null); try { ws.close(code, grund); } catch { /* schon zu */ } }
+  revive(d) { return new Room(d, { random, send: (id, m) => { const t = JSON.stringify(m); for (const ws of this.sockets(id)) this.sendTo(ws, t); } }); }
+  sockets(id) { return this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN && ws.deserializeAttachment()?.id === id); }
+  sendTo(ws, t) { try { ws.send(t); } catch { /* just closed, webSocketClose reports that */ } }
+  closeSocket(ws, code, reason) { ws.serializeAttachment(null); try { ws.close(code, reason); } catch { /* already closed */ } }
 
-  eroeffne(code) {
-    if (this.raum) return false;
-    this.raum = this.belebe(neuerRaum(code, Date.now()));
+  openRoom(code) {
+    if (this.room) return false;
+    this.room = this.revive(newRoom(code, Date.now()));
     return true;
   }
   fetch() {
-    const { 0: handy, 1: hier } = new WebSocketPair();
-    this.ctx.acceptWebSocket(hier);
-    if (!this.raum) { this.schicke(hier, '{"t":"fehler","art":"unbekannt"}'); this.schliesse(hier, 4004, "unbekannt"); }
-    return new Response(null, { status: 101, webSocket: handy });
+    const { 0: phone, 1: local } = new WebSocketPair();
+    this.ctx.acceptWebSocket(local);
+    if (!this.room) { this.sendTo(local, '{"t":"error","kind":"unknown"}'); this.closeSocket(local, 4004, "unknown"); }
+    return new Response(null, { status: 101, webSocket: phone });
   }
 
   async webSocketMessage(ws, text) {
     let m; try { m = typeof text === "string" && text.length < 600 ? JSON.parse(text) : null; } catch { m = null; }
     if (!m || typeof m !== "object") return;
-    if (!this.raum) { this.schicke(ws, '{"t":"fehler","art":"unbekannt"}'); this.schliesse(ws, 4004, "unbekannt"); return; }
+    if (!this.room) { this.sendTo(ws, '{"t":"error","kind":"unknown"}'); this.closeSocket(ws, 4004, "unknown"); return; }
     const id = ws.deserializeAttachment()?.id;
-    if (m.t === "hallo") {
-      if (id || typeof m.schluessel !== "string" || m.schluessel.length < 16) return;
-      const { raum } = this, nr = raum.nummer(m.schluessel, m.name);
-      for (const x of this.leitungen(nr)) { this.schicke(x, '{"t":"fehler","art":"woanders"}'); this.schliesse(x, 4001, "woanders"); }
-      ws.serializeAttachment({ id: nr, seit: Date.now() });
-      const e = raum.trittBei(m.schluessel, m.name);
-      if (e.fehler) { this.schicke(ws, JSON.stringify({ t: "fehler", art: e.fehler })); this.schliesse(ws, 4003, e.fehler); }
+    if (m.t === "hello") {
+      if (id || typeof m.token !== "string" || m.token.length < 16) return;
+      const { room } = this, num = room.idFor(m.token, m.name);
+      for (const x of this.sockets(num)) { this.sendTo(x, '{"t":"error","kind":"elsewhere"}'); this.closeSocket(x, 4001, "elsewhere"); }
+      ws.serializeAttachment({ id: num, since: Date.now() });
+      const e = room.joinRoom(m.token, m.name);
+      if (e.error) { this.sendTo(ws, JSON.stringify({ t: "error", kind: e.error })); this.closeSocket(ws, 4003, e.error); }
     } else if (id) {
-      this.raum.nachricht(id, m);
-      if (m.t === "tschuess") this.schliesse(ws, 1000, "tschuess");
+      this.room.handleMessage(id, m);
+      if (m.t === "bye") this.closeSocket(ws, 1000, "bye");
     }
-    await this.merke();
+    await this.save();
   }
-  async webSocketClose(ws) { await this.getrennt(ws); }
-  async webSocketError(ws) { await this.getrennt(ws); }
-  async getrennt(ws) {
-    const id = ws.deserializeAttachment()?.id; if (!id || !this.raum) return;
+  async webSocketClose(ws) { await this.handleDisconnect(ws); }
+  async webSocketError(ws) { await this.handleDisconnect(ws); }
+  async handleDisconnect(ws) {
+    const id = ws.deserializeAttachment()?.id; if (!id || !this.room) return;
     ws.serializeAttachment(null);
-    if (this.leitungen(id).length) return; // hat sich inzwischen neu verbunden
-    this.raum.geht(id); await this.merke();
+    if (this.sockets(id).length) return; // has reconnected in the meantime
+    this.room.goesOffline(id); await this.save();
   }
 
   async alarm() {
-    if (!this.raum) return;
-    const jetzt = Date.now();
+    if (!this.room) { await this.ctx.storage.deleteAll(); return; } // left over from an older version
+    const now = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
       const a = ws.deserializeAttachment(); if (!a?.id) continue;
-      const zuletzt = Math.max(a.seit, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0);
-      if (jetzt - zuletzt > STUMM && this.raum.platz(a.id)?.da) { this.schliesse(ws, 4008, "stumm"); if (!this.leitungen(a.id).length) this.raum.geht(a.id); }
+      const lastSeen = Math.max(a.since, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0);
+      if (now - lastSeen > SILENCE_LIMIT && this.room.seat(a.id)?.online) { this.closeSocket(ws, 4008, "silent"); if (!this.sockets(a.id).length) this.room.goesOffline(a.id); }
     }
-    this.raum.wecke();
-    await this.merke();
+    this.room.wake();
+    await this.save();
   }
-  /** Nach jeder Änderung: alles auf die Platte, Wecker stellen. Verlassene Räume verschwinden ganz. */
-  async merke() {
-    if (this.raum.abgelaufen) {
-      for (const ws of this.ctx.getWebSockets()) this.schliesse(ws, 4004, "unbekannt");
-      this.raum = null; await this.ctx.storage.deleteAll(); return;
+  /** After every change: write everything to disk, set the alarm. Abandoned rooms disappear completely. */
+  async save() {
+    if (this.room.expired) {
+      for (const ws of this.ctx.getWebSockets()) this.closeSocket(ws, 4004, "unknown");
+      this.room = null; await this.ctx.storage.deleteAll(); return;
     }
-    this.ctx.storage.kv.put("raum", this.raum.d);
-    await this.ctx.storage.setAlarm(this.raum.wann);
+    this.ctx.storage.kv.put("room", this.room.d);
+    await this.ctx.storage.setAlarm(this.room.nextWake);
   }
 }

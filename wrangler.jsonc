@@ -1,4 +1,4 @@
-// Server für das Internetspiel bei Cloudflare. Wird dort bei jedem Merge auf main neu bereitgestellt.
+// Server for the online game at Cloudflare. Every merge to main deploys it there again.
 {
   "name": "chefetage",
   "main": "server/index.js",
@@ -6,13 +6,17 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false },
-  "durable_objects": { "bindings": [{ "name": "RAUM", "class_name": "Spielraum" }] },
-  "exports": { "Spielraum": { "type": "durable-object", "storage": "sqlite" } },
-  // Nur diese Seiten dürfen den Server benutzen
-  "vars": { "ERLAUBT": "https://chefetage.gh.implement.software https://chefetage-preview.implement.software" },
-  // Für jeden Branch baut Cloudflare einen eigenen Probe-Server mit eigenen Räumen. Er erbt nichts von oben, deshalb steht hier alles noch einmal.
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "GameRoom" }] },
+  "exports": {
+    "GameRoom": { "type": "durable-object", "storage": "sqlite" },
+    // The class used to have a German name. This line can go once Cloudflare reports it as "safe to remove" during a deploy.
+    "Spielraum": { "type": "durable-object", "state": "renamed", "renamed_to": "GameRoom" }
+  },
+  // Only these sites may use the server
+  "vars": { "ALLOWED_ORIGINS": "https://chefetage.gh.implement.software https://chefetage-preview.implement.software" },
+  // For every branch Cloudflare builds its own trial server with its own rooms. It inherits nothing from above, so everything is repeated here.
   "previews": {
-    "durable_objects": { "bindings": [{ "name": "RAUM", "class_name": "Spielraum" }] },
-    "vars": { "ERLAUBT": "https://chefetage-preview.implement.software" }
+    "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "GameRoom" }] },
+    "vars": { "ALLOWED_ORIGINS": "https://chefetage-preview.implement.software" }
   }
 }

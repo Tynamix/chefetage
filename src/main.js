@@ -1,71 +1,71 @@
-// Einstieg: verbindet Startbild, Partie, Ansicht und Bühne.
-import { Buehne } from "./szene/buehne.js";
-import { Ansicht } from "./ui/ansicht.js";
+// Entry point: connects start screen, game, view and stage.
+import { Stage } from "./scene/stage.js";
+import { GameView } from "./ui/game-view.js";
 import { Start } from "./ui/start.js";
-import { menue } from "./ui/dialoge.js";
+import { openMenu } from "./ui/dialogs.js";
 import { $ } from "./ui/dom.js";
-import { Partie } from "./partie.js";
-import { Denker } from "./ki/denker.js";
-import { server } from "./netz/adresse.js";
-import { Netz } from "./netz/netz.js";
-import * as klang from "./klang.js";
-import { ladeEinstellungen, ladeSpiel, merkeEinstellungen } from "./speicher.js";
-import { Quaternion, Vector3 } from "./fremd/three.js";
+import { LocalGame } from "./local-game.js";
+import { Thinker } from "./ai/thinker.js";
+import { server } from "./net/server-url.js";
+import { Network } from "./net/network.js";
+import * as sound from "./sound.js";
+import { loadSettings, loadGame, saveSettings } from "./storage.js";
+import { Quaternion, Vector3 } from "./vendor/three.js";
 
-const schirm = (n) => { document.body.dataset.schirm = n; };
-const FAECHER = [0, 22, 56, 38, 52]; // Karten im Startbild
+const setScreen = (n) => { document.body.dataset.screen = n; };
+const FAN_CARDS = [0, 22, 56, 38, 52]; // cards on the start screen
 
-/** @param {{bild: string, melde: Function, atme: Function}} laden Adresse des Kartenbilds und Meldungen für den Ladebalken */
-export async function los({ bild, melde, atme }) {
-  let b; await atme();
-  try { b = new Buehne($("buehne")); } catch (e) { console.error(e); return schirm("fehler"); }
-  b.passeAn(); melde("buehne"); await atme();
-  await Promise.all([b.lade(bild), document.fonts.load("60px Shrikhand"), document.fonts.load("600 16px Jost")]);
-  const karten = Array.from({ length: 60 }, (_, id) => b.karte(id)); karten.forEach((k) => k.verstecke());
-  const ansicht = new Ansicht(b, karten), denker = new Denker(), e = ladeEinstellungen();
-  let partie = null, letzte = null;
-  ansicht.tempo = e.tempo || "normal"; klang.setzeStumm(!!e.stumm);
-  addEventListener("pointerdown", () => klang.wecke(), { capture: true });
+/** @param {{image: string, report: Function, yieldToPaint: Function}} loading address of the card image and callbacks for the progress bar */
+export async function boot({ image, report, yieldToPaint }) {
+  let b; await yieldToPaint();
+  try { b = new Stage($("stage")); } catch (e) { console.error(e); return setScreen("error"); }
+  b.resize(); report("stage"); await yieldToPaint();
+  await Promise.all([b.load(image), document.fonts.load("60px Shrikhand"), document.fonts.load("600 16px Jost")]);
+  const cards = Array.from({ length: 60 }, (_, id) => b.card(id)); cards.forEach((k) => k.hide());
+  const view = new GameView(b, cards), thinker = new Thinker(), e = loadSettings();
+  let game = null, lastOptions = null;
+  view.tempo = e.tempo || "normal"; sound.setMuted(!!e.muted);
+  addEventListener("pointerdown", () => sound.wake(), { capture: true });
 
-  const imSpiel = ansicht.jedesBild.bind(ansicht);
-  let erstes = true;
-  b.proBild = (dt) => {
-    if (document.body.dataset.schirm !== "start") return imSpiel(dt);
-    // Kartenfächer hinter dem Startzettel
-    const zettel = $("start").getBoundingClientRect(), quer = innerWidth > innerHeight * 1.1, frei = quer ? zettel.left : innerWidth;
-    const breit = Math.min(frei * 0.25, innerHeight * 0.28, 210), oben = quer ? innerHeight * 0.62 + breit * 0.6 : zettel.top;
-    FAECHER.forEach((id, i) => {
-      const u = i - 2, k = karten[id], y = oben - breit * 0.6 + u * u * breit * 0.09 + Math.sin(b.zeit * 1.2 + i) * 3;
-      const z = b.vorKamera((frei / 2 + u * breit * 0.72) / innerWidth * 2 - 1, 1 - y / innerHeight * 2, 6.4 - i * 0.05);
+  const inGame = view.everyFrame.bind(view);
+  let first = true;
+  b.onFrame = (dt) => {
+    if (document.body.dataset.screen !== "start") return inGame(dt);
+    // fan of cards behind the start sheet
+    const sheet = $("start").getBoundingClientRect(), isWide = innerWidth > innerHeight * 1.1, available = isWide ? sheet.left : innerWidth;
+    const width = Math.min(available * 0.25, innerHeight * 0.28, 210), top = isWide ? innerHeight * 0.62 + width * 0.6 : sheet.top;
+    FAN_CARDS.forEach((id, i) => {
+      const u = i - 2, k = cards[id], y = top - width * 0.6 + u * u * width * 0.09 + Math.sin(b.time * 1.2 + i) * 3;
+      const z = b.inFrontOfCamera((available / 2 + u * width * 0.72) / innerWidth * 2 - 1, 1 - y / innerHeight * 2, 6.4 - i * 0.05);
       z.q.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -u * 0.12));
-      const f = erstes ? 1 : 1 - Math.exp(-dt * 9), s = z.breite * breit / innerWidth;
-      k.zeige(); k.g.position.lerp(z.p, f); k.g.quaternion.slerp(z.q, f); k.g.scale.setScalar(k.g.scale.x + (s - k.g.scale.x) * f); k.biege(0.08);
+      const f = first ? 1 : 1 - Math.exp(-dt * 9), s = z.viewWidth * width / innerWidth;
+      k.show(); k.g.position.lerp(z.p, f); k.g.quaternion.slerp(z.q, f); k.g.scale.setScalar(k.g.scale.x + (s - k.g.scale.x) * f); k.bend(0.08);
     });
-    erstes = false;
+    first = false;
   };
 
-  function insSpiel() { karten.forEach((k) => k.verstecke()); partie = new Partie(ansicht, denker); schirm("spiel"); }
-  const beginne = (o) => { klang.wecke(); letzte = o; insSpiel(); partie.beginne(o); };
-  const netz = new Netz({
-    ansicht, denker, neuzeichnen: () => start.zeige(), zeigeStart: () => zumStart(),
-    zeigeSpiel: () => { partie?.verlasse(); partie = null; karten.forEach((k) => k.verstecke()); schirm("spiel"); },
+  function enterGame() { cards.forEach((k) => k.hide()); game = new LocalGame(view, thinker); setScreen("game"); }
+  const begin = (o) => { sound.wake(); lastOptions = o; enterGame(); game.begin(o); };
+  const network = new Network({
+    view, thinker, redraw: () => start.show(), showStart: () => toStart(),
+    showGame: () => { game?.leave(); game = null; cards.forEach((k) => k.hide()); setScreen("game"); },
   });
-  const start = new Start({ netz, beginne, fortsetzen: (s) => { klang.wecke(); letzte = { laenge: start.laenge, reibung: s.S.reibung, spieler: s.S.spieler.map(({ name, typ, staerke }) => ({ name, typ, staerke })) }; insSpiel(); partie.setzeFort(s); } });
-  function zumStart() { partie?.verlasse(); partie = null; erstes = true; start.zeige(); schirm("start"); b.fahre("start", 0.9); }
-  ansicht.beimBeenden = (w) => { if (netz.partie) { if (w === "nochmal") netz.zumRaum(); else netz.verlasse(); } else if (w === "nochmal") { partie.verlasse(); beginne(letzte); } else zumStart(); };
-  $("menue").onclick = () => menue({
-    S: () => (netz.partie || partie).S, tempo: ansicht.tempo, netz: !!netz.partie, beenden: () => (netz.partie ? netz.verlasse() : zumStart()),
-    beiTempo: (t) => { ansicht.tempo = t; b.tempo = 1 / ansicht.faktor; merkeEinstellungen({ tempo: t }); }, beiTon: (s) => { klang.setzeStumm(s); merkeEinstellungen({ stumm: s }); },
+  const start = new Start({ network, begin, resume: (s) => { sound.wake(); lastOptions = { gameLength: start.gameLength, hookRule: s.S.hookRule, players: s.S.players.map(({ name, type, level }) => ({ name, type, level })) }; enterGame(); game.resumeGame(s); } });
+  function toStart() { game?.leave(); game = null; first = true; start.show(); setScreen("start"); b.moveCamera("start", 0.9); }
+  view.onQuit = (w) => { if (network.game) { if (w === "again") network.toRoom(); else network.leave(); } else if (w === "again") { game.leave(); begin(lastOptions); } else toStart(); };
+  $("menu").onclick = () => openMenu({
+    S: () => (network.game || game).S, tempo: view.tempo, network: !!network.game, quit: () => (network.game ? network.leave() : toStart()),
+    onTempo: (t) => { view.tempo = t; b.tempo = 1 / view.factor; saveSettings({ tempo: t }); }, onSound: (s) => { sound.setMuted(s); saveSettings({ muted: s }); },
   });
 
-  let uhr;
-  addEventListener("resize", () => { clearTimeout(uhr); uhr = setTimeout(() => { b.passeAn(); ansicht.passeAn(); }, 60); });
-  melde("karten", 0.5); await atme();
-  // Einmal unsichtbar zeichnen: Das dauert beim ersten Mal und gehört noch zum Laden
-  start.zeige(); b.fahre("start", 0); b.stelleKamera(); karten[0].zeige(); b.renderer.render(b.szene, b.kamera);
-  melde("karten"); await atme();
-  schirm("start"); b.starte();
-  // Seite neu geladen: zurück in den Raum
-  if (server() && netz.einladung && netz.einladung === netz.gemerkt?.code) netz.trittBei(netz.einladung);
-  window.Chefetage = { b, ansicht, karten, start, zumStart, netz, get partie() { return netz.partie || partie; } }; // zum Testen in der Konsole
+  let timer;
+  addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(() => { b.resize(); view.resize(); }, 60); });
+  report("cards", 0.5); await yieldToPaint();
+  // Draw once invisibly: the first time takes long and is still part of loading
+  start.show(); b.moveCamera("start", 0); b.updateCamera(); cards[0].show(); b.renderer.render(b.scene, b.camera);
+  report("cards"); await yieldToPaint();
+  setScreen("start"); b.startLoop();
+  // page reloaded: back into the room
+  if (server() && network.invite && network.invite === network.remembered?.code) network.joinRoom(network.invite);
+  window.Chefetage = { b, view, cards, start, toStart, network, get game() { return network.game || game; } }; // for testing in the console
 }
