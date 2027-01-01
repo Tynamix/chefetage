@@ -44,7 +44,7 @@ const ZUR_KAMERA_VERDECKT = new Quaternion().setFromAxisAngle(Y, Math.PI);
 export class Ansicht {
   constructor(buehne, karten) {
     this.b = buehne; this.karten = karten; this.partie = null; this.tempo = "normal";
-    this.hand = []; this.gewaehlt = null; this.zug = null; this.marken = [];
+    this.hand = []; this.gewaehlt = null; this.zug = null; this.taub = 0; this.marken = [];
     buehne.proBild = (dt) => this.jedesBild(dt);
     this.baueEingabe();
   }
@@ -86,6 +86,7 @@ export class Ansicht {
   /** Bildschirmplätze der Handkarten. Viele Karten auf schmalen Schirmen: zwei Reihen. */
   ordneHand() {
     const S = this.S, ids = S.spieler[this.partie.blick].hand, W = innerWidth, H = innerHeight, n = ids.length;
+    if (!ids.includes(this.gewaehlt)) this.gewaehlt = null; // gespielt, oder das Handy hat jetzt jemand anders
     const breit = Math.min(W * 0.27, H * 0.145, 150), hoch = breit * 1.5, reihen = n > 10 && W < 700 ? 2 : 1, platz = Math.min(W - (quer() ? 230 : 12), 980);
     const jeReihe = Math.ceil(n / reihen), rand = Math.max(8, parseFloat(getComputedStyle(document.body).getPropertyValue("--unten")) || 0);
     this.hand = ids.map((id, i) => {
@@ -257,7 +258,8 @@ export class Ansicht {
 
   async karteGespielt(wer, id) {
     const { b, S } = this, k = this.karten[id], ziel = this.stichziel(wer);
-    this.gewaehlt = null; this.hinweis("");
+    if (wer === this.partie.blick) this.gewaehlt = null; // spielen andere, bleibt meine vorgemerkte Karte oben
+    this.hinweis("");
     if (!k.g.visible) { const [x, z] = this.sitz(wer); k.setze({ p: V(x, 0.06, z), q: flach(0, true), s: 0.66, w: 0 }); } // große Hände liegen nicht ganz aus
     k.zeige(); k.hellZiel = 1; k.ziel = `s${this.partie.blick}-${wer}`;
     const flug = istChef(id) ? k.bewege(ziel, { dauer: 0.8, bogen: 2, flug: "segeln" }) : istKaffee(id) ? k.bewege(ziel, { dauer: 0.5, bogen: 2.8, flug: "salto" }) : k.bewege(ziel, { dauer: 0.36, bogen: 1.2 });
@@ -302,6 +304,7 @@ export class Ansicht {
     this.b.tempo = 1 / this.faktor;
     return new Promise((fertig) => {
       this.offen = (x) => { this.offen = null; this.gewaehlt = null; $("frage").hidden = true; this.hinweis(""); this.dimme(); fertig(x); };
+      if (S.phase === "spielen" && !this.zug && this.spieleVorgemerkte()) return;
       klang.spiele("dran");
       if (S.phase === "trumpf") this.frageTrumpf(); else if (S.phase === "prognose") this.fragePrognose(); else this.frageKarte();
     });
@@ -332,8 +335,15 @@ export class Ansicht {
   frageKarte() {
     const S = this.S, ok = darf(S), f = gefordert(S.stich.map((x) => x.karte)), muss = f !== null && S.spieler[S.dran].hand.some((k) => farbe(k) === f);
     this.hinweis(muss ? `Bediene ${ABTEILUNGEN[f]}` : S.stich.length ? "Freie Wahl" : "Du spielst aus");
-    if (ok.length === 1) this.gewaehlt = ok[0];
+    if (!ok.includes(this.gewaehlt) && !this.zug) this.gewaehlt = null; // vorgemerkt, passt aber nicht zum Stich
+    if (ok.length === 1 && !this.zug) this.gewaehlt = ok[0];
     this.dimme();
+  }
+  /** Die Karte, die schon vor dem eigenen Zug angehoben wurde. Passt sie nicht zum Stich, wird ganz normal gefragt. */
+  spieleVorgemerkte() {
+    const id = this.gewaehlt; if (id === null || !darf(this.S).includes(id)) return false;
+    this.taub = this.b.zeit + 0.4; // wer gerade noch tippt, hebt sonst aus Versehen die Nachbarkarte an
+    this.offen(id); return true;
   }
   spieleGewaehlte(id) {
     if (!this.offen || this.S.phase !== "spielen") return;
@@ -345,20 +355,21 @@ export class Ansicht {
   }
 
   baueEingabe() {
-    const f = this.b.leinwand, an = () => this.partie && !this.inBilanz && !this.partie.verdeckt;
+    // Am Zug: erster Tipp hebt an, zweiter spielt aus. Davor: erster Tipp merkt vor, zweiter steckt zurück.
+    const f = this.b.leinwand, amZug = () => !!this.offen && this.S.phase === "spielen", an = () => this.partie && !this.inBilanz && !this.partie.verdeckt;
     const unter = (x, y) => { const k = this.b.finde(x, y, this.hand.map((h) => this.karten[h.id])); return k ? k.id : null; };
     f.addEventListener("pointerdown", (e) => {
-      if (!an() || e.button) return;
+      if (!an() || e.button || this.b.zeit < this.taub) return;
       const id = unter(e.clientX, e.clientY);
-      if (id === null) { if (this.offen && this.S.phase === "spielen") this.gewaehlt = null; return; }
-      this.zug = { id, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, war: this.gewaehlt === id, aktiv: false, zeiger: e.pointerId };
+      if (id === null) { this.gewaehlt = null; return; }
+      this.zug = { id, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, war: this.gewaehlt === id, aktiv: false, amZug: amZug(), zeiger: e.pointerId };
       if (this.gewaehlt !== id) klang.spiele("heben");
       this.gewaehlt = id; f.setPointerCapture(e.pointerId);
     });
     f.addEventListener("pointermove", (e) => {
       const z = this.zug; if (!z || z.zeiger !== e.pointerId) return;
       z.x = e.clientX; z.y = e.clientY;
-      if (!z.aktiv && z.y0 - z.y > 34 && this.offen && this.S.phase === "spielen") z.aktiv = true;
+      if (!z.aktiv && z.y0 - z.y > 34 && amZug()) z.aktiv = true;
       if (!z.aktiv && Math.abs(z.x - z.x0) > 9) { // seitlich über die Karten streichen
         const h = this.hand.find((h) => h.id === z.id), reihe = this.hand.filter((x) => Math.abs(x.y - h.y) < h.hoch * 0.25);
         const n = reihe.reduce((a, x) => (x.x - x.breit * 0.5 <= z.x ? x : a), reihe[0]);
@@ -368,7 +379,10 @@ export class Ansicht {
     const los = (e, ab) => {
       const z = this.zug; if (!z || z.zeiger !== e.pointerId) return; this.zug = null;
       if (ab || !an()) return;
-      if (z.aktiv ? z.y < this.handOben : z.war) this.spieleGewaehlte(z.id);
+      if (z.aktiv) { if (z.y < this.handOben) this.spieleGewaehlte(z.id); }
+      else if (z.amZug) { if (z.war) this.spieleGewaehlte(z.id); }
+      else if (z.war) { if (z.y0 - z.y <= 34) this.gewaehlt = null; } // nach oben gezogen ist kein Zurückstecken
+      else if (amZug()) this.spieleVorgemerkte(); // der Zug kam, während der Finger noch lag
     };
     f.addEventListener("pointerup", (e) => los(e, false)); f.addEventListener("pointercancel", (e) => los(e, true));
     addEventListener("keydown", (e) => {
