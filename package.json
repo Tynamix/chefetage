@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Stichspiel mit Prognosen im 60er-Jahre-Büro, 3D mit WebGL2, ohne Laufzeit-Abhängigkeiten",
+  "description": "Trick-taking game with bids in a 1960s office, 3D with WebGL2, no runtime dependencies",
   "scripts": { "test": "node --test \"test/*.test.js\"" }
 }

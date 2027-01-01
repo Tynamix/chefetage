@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<!-- Combines all card images into one texture. Called by card-atlas.cjs. -->
+<html lang="de"><meta charset="utf-8">
+<style>
+@font-face { font-family: Shrik; src: url(/assets/fonts/shrikhand-latin-400-normal.woff2); }
+@font-face { font-family: Jost; font-weight: 100 900; src: url(/assets/fonts/jost-latin-wght-normal.woff2); }
+body { margin: 0; background: #555; }
+</style>
+<canvas id="c"></canvas>
+<script type="module">
+import { SUITS, RANK_TITLES, suit, isBoss, isCoffee, rank } from "/src/rules/cards.js";
+const COLUMNS = 10, ROWS = 7, B = 384, H = 576; // must match src/scene/card.js
+const PAPER = "#f7ecd6", INK = "#2b1d16", GOLD = "#d2921a";
+const COLORS = ["#1b6a73", "#cf3f27", "#874473", "#6b7d2c"];
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+cv.width = COLUMNS * B; cv.height = ROWS * H;
+await Promise.all([document.fonts.load("90px Shrik"), document.fonts.load("700 30px Jost")]);
+
+const rounded = (x, y, b, h, r) => { g.beginPath(); g.roundRect(x, y, b, h, r); };
+const circle = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); };
+
+// ---------- Icons of the suits, each in a field of -1..1 ----------
+const icons = [
+  () => { circle(0, 0, 1); g.moveTo(.2, 0); g.arc(0, 0, .2, 0, 7, true); for (let i = 0; i < 3; i++) { const a = i * 2.094 - 1.57, x = Math.cos(a) * .58, y = Math.sin(a) * .58; g.moveTo(x + .24, y); g.arc(x, y, .24, 0, 7, true); } g.fill("evenodd"); }, // tape reel
+  () => { rounded(-1, -.5, 2, .56, .16); g.fill(); rounded(-1, .16, 2, .66, .16); g.fill(); rounded(-.2, -.04, .4, .34, .06); g.fill(); g.lineWidth = .17; rounded(-.4, -.84, .8, .5, .14); g.stroke(); }, // briefcase
+  () => { g.beginPath(); g.moveTo(-.95, -.28); g.lineTo(-.45, -.28); g.lineTo(.6, -.85); g.lineTo(.6, .75); g.lineTo(-.45, .2); g.lineTo(-.3, .85); g.lineTo(-.62, .85); g.lineTo(-.75, .2); g.lineTo(-.95, .2); g.closePath(); g.fill(); g.beginPath(); g.arc(.62, -.05, .34, -1.3, 1.3); g.lineWidth = .16; g.stroke(); }, // megaphone
+  () => { rounded(-.72, -.95, 1.44, 1.9, .2); g.roundRect(-.48, -.72, .96, .42, .06); for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) g.roundRect(-.48 + x * .36, -.12 + y * .34, .24, .22, .05); g.fill("evenodd"); }, // adding machine
+];
+const cup = () => { g.beginPath(); g.moveTo(-.8, -.3); g.lineTo(.55, -.3); g.bezierCurveTo(.55, .5, .3, .78, -.12, .78); g.bezierCurveTo(-.55, .78, -.8, .5, -.8, -.3); g.closePath(); g.fill(); g.lineWidth = .16; g.beginPath(); g.arc(.58, .08, .27, -1.5, 1.7); g.stroke(); g.lineCap = "round"; for (const x of [-.45, -.12, .21]) { g.beginPath(); g.moveTo(x, -.48); g.bezierCurveTo(x - .16, -.66, x + .16, -.78, x, -.98); g.stroke(); } };
+const paperPlane = () => { g.beginPath(); g.moveTo(-1, .05); g.lineTo(1, -.72); g.lineTo(-.22, .26); g.closePath(); g.fill(); g.beginPath(); g.moveTo(-.1, .36); g.lineTo(1, -.62); g.lineTo(.42, .68); g.closePath(); g.fill(); g.beginPath(); g.moveTo(-.26, .36); g.lineTo(-.3, .84); g.lineTo(.02, .52); g.closePath(); g.fill(); };
+function drawAt(fn, x, y, r, tone) { g.save(); g.translate(x, y); g.scale(r, r); g.fillStyle = g.strokeStyle = tone; fn(); g.restore(); }
+
+const fileName = (k) => (isCoffee(k) ? `k${k - 55}` : isBoss(k) ? `c${k - 51}` : "rvwb"[suit(k)] + String(rank(k)).padStart(2, "0"));
+const loadImage = (n) => new Promise((f) => { const b = new Image(); b.onload = () => f(b); b.onerror = () => f(null); b.src = `/tools/images/${n}.jpg`; });
+
+let missingImages = 0;
+async function drawCard(k) {
+  const tone = isCoffee(k) ? GOLD : isBoss(k) ? "#b9695c" : COLORS[suit(k)];
+  g.fillStyle = PAPER; rounded(0, 0, B, H, 28); g.fill(); g.save(); g.clip();
+  // image
+  const x = 15, y = 15, b = B - 30, h = H - 30 - 50;
+  g.save(); rounded(x, y, b, h, 17); g.clip();
+  g.fillStyle = tone; g.fillRect(x, y, b, h);
+  const image = await loadImage(fileName(k));
+  if (image) { const m = Math.max(b / image.width, h / image.height); g.imageSmoothingQuality = "high"; g.drawImage(image, x + (b - image.width * m) / 2, y + (h - image.height * m) * .45, image.width * m, image.height * m); }
+  else { missingImages++; g.globalAlpha = .25; drawAt(isCoffee(k) ? cup : isBoss(k) ? paperPlane : icons[suit(k)], B / 2 + 20, H / 2, 120, PAPER); }
+  g.restore();
+  // label at the top left: curved like an old screen
+  g.fillStyle = PAPER; g.beginPath(); g.moveTo(0, 0); g.lineTo(112, 0); g.bezierCurveTo(124, 46, 124, 104, 110, 148); g.bezierCurveTo(74, 162, 36, 162, 0, 156); g.closePath(); g.fill();
+  g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillStyle = tone;
+  if (k < 52) {
+    g.save(); g.translate(58, 90); g.font = "94px Shrik";
+    const t = String(rank(k)), w = g.measureText(t).width; g.scale(Math.min(1, 84 / w), 1); g.fillText(t, 0, 0); g.restore();
+    drawAt(icons[suit(k)], 58, 124, 21, tone);
+  } else drawAt(isCoffee(k) ? cup : paperPlane, 58, isCoffee(k) ? 84 : 78, 46, tone);
+  // footer
+  g.fillStyle = INK; g.font = "700 30px Jost";
+  const title = isCoffee(k) ? "Kaffeemaschine" : isBoss(k) ? "Der Chef" : RANK_TITLES[rank(k)];
+  g.fillText(title, B / 2, H - 21);
+  g.fillStyle = tone; const w = g.measureText(title).width / 2 + 20;
+  for (const s of [-1, 1]) { const e = B / 2 + s * w, a = B / 2 + s * (B / 2 - 26); if (s * (a - e) > 12) { rounded(Math.min(e, a), H - 33, Math.abs(a - e), 4, 2); g.fill(); } }
+  g.restore();
+}
+function drawBack() {
+  g.fillStyle = PAPER; rounded(0, 0, B, H, 28); g.fill();
+  g.save(); rounded(15, 15, B - 30, H - 30, 17); g.clip();
+  g.fillStyle = "#1b4f57"; g.fillRect(0, 0, B, H);
+  const T = 118, colors = ["#e0a526", "#d8532f", PAPER, "#2f8088"];
+  for (let r = 0; r < 5; r++) for (let s = 0; s < 3; s++) {
+    const cx = 15 + 59 + s * T, cy = 13 + 55 + r * 110;
+    [[56, colors[(r + s) % 4]], [41, "#1b4f57"], [28, colors[(r + s + 1) % 4]], [12, "#1b4f57"]].forEach(([q, f], i) => {
+      g.fillStyle = f; g.beginPath(); const u = (r + s) % 2 ? 1 : -1;
+      g.ellipse(cx, cy, q, q * .97, 0, 0, 7); g.fill();
+      if (i === 0) { g.fillStyle = "#1b4f57"; g.fillRect(cx - 60, cy - 2.5, 120, 5); g.fillStyle = colors[(r + s + 2) % 4]; g.beginPath(); g.ellipse(cx, cy + u * 2.5, q, q * .97, 0, u > 0 ? 0 : Math.PI, u > 0 ? Math.PI : Math.PI * 2); g.fill(); }
+    });
+  }
+  g.restore();
+}
+for (let k = 0; k <= 60; k++) {
+  g.save(); g.translate((k % COLUMNS) * B, Math.floor(k / COLUMNS) * H);
+  if (k < 60) await drawCard(k); else drawBack();
+  g.restore();
+}
+window.missingImages = missingImages;
+window.done = cv.toDataURL("image/webp", .86);
+</script>
