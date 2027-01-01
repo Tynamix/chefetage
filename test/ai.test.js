@@ -78,3 +78,13 @@ test("Stronger computers win clearly", () => {
   assert.ok(sum.medium > sum.easy + 15);
   assert.ok(sum.hard > sum.medium + 5);
 });
+test("The computer knows who is winning the current trick", () => {
+  // Last to play, bid 1, holding the 5 and a coffee machine: the 13 on the table beats the 5, so only the coffee machine will win a trick, and it always does.
+  const card = (f, w) => f * 13 + w - 1;
+  const v = {
+    me: 2, n: 3, dealer: 2, round: 2, phase: "play", trump: 1, trumpCard: card(1, 7), hand: [card(0, 5), 56], level: "hard",
+    trick: [{ player: 0, card: card(0, 13) }, { player: 1, card: card(0, 2) }], played: [card(0, 13), card(0, 2)],
+    voids: [0, 1, 2].map(() => [false, false, false, false]), bids: [1, 0, 1], tricks: [0, 0, 0], cardsLeft: [1, 1, 2], forbiddenBid: null,
+  };
+  for (let i = 1; i <= 20; i++) assert.equal(think(v, seededRandom(i)), card(0, 5));
+});

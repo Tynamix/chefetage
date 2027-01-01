@@ -110,7 +110,7 @@ function simulate(v, st, random, count, setUp, evaluate) {
     for (let i = 0; i < count; i++) {
       table.h.set(h); table.rest.set(base.rest);
       for (let j = 0; j < n; j++) { table.tricks[j] = v.tricks[j]; table.targets[j] = v.bids[j] ?? Math.round(sampler.sum[j]); }
-      table.count = base.count; table.requiredSuit = base.requiredSuit; table.player = base.player; table.slot = base.slot; table.rank = base.rank;
+      table.count = base.count; table.requiredSuit = base.requiredSuit; table.leader = base.leader; table.slot = base.slot; table.rank = base.rank;
       table.playOut(setUp(table, i));
       totals[i] += evaluate(table, i);
     }
