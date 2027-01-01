@@ -49,7 +49,7 @@ export function menue({ S, tempo, beiTempo, beiTon, beenden, netz }) {
   const zu = zeige("Pause", [
     zeile("Tempo", wahl("Tempo", [["ruhig", "ruhig"], ["normal", "normal"], ["flott", "flott"]], tempo, beiTempo)),
     zeile("Ton", wahl("Ton", [[false, "an"], [true, "aus"]], klang.istStumm(), beiTon)),
-    el("p", { class: "tipp" }, "Tippst du auf den Tisch, während andere spielen, geht es sofort weiter bis zu deinem Zug."),
+    el("p", { class: "tipp" }, "Tippst du eine Karte an, bevor du dran bist, wird sie an deinem Zug von selbst gespielt. Noch ein Tipp darauf oder daneben steckt sie zurück."),
     el("div", { class: "stapel" }, el("button", { type: "button", onclick: () => { zu(); punkteblock(S()); } }, "Punkte ansehen"), el("button", { type: "button", onclick: () => { zu(); letzterStich(S()); } }, "Letzter Stich"), el("button", { type: "button", onclick: () => { zu(); regeln(); } }, "Spielregeln"),
       el("button", { type: "button", onclick: () => { zu(); beenden(); } }, netz ? "Spiel verlassen" : "Zum Startbild")),
   ]);
